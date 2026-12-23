@@ -7,14 +7,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#f3ecdf">
-<link rel="manifest" href="manifest.webmanifest?v=8">
-<link rel="icon" href="icon-192.png?v=8" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=8">
+<link rel="manifest" href="manifest.webmanifest?v=9">
+<link rel="icon" href="icon-192.png?v=9" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=9">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=8"></script>
-<script src="track_google_sync.js?v=8"></script>
-<script src="qrcode.js?v=8"></script>
+<script src="google_config.js?v=9"></script>
+<script src="track_google_sync.js?v=9"></script>
+<script src="qrcode.js?v=9"></script>
 <style>
   :root {
     --bg: #f3ecdf;
@@ -240,7 +240,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 8;
+  const PAGE_BUILD = 9;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -755,8 +755,7 @@
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
-      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p>' +
-      '<button type="button" class="btn-save" data-show-qr style="margin-top:10px">產生設備 QR CODE</button></section>';
+      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p></section>';
     html = roleNoteHtml() + html;
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
@@ -771,6 +770,7 @@
           return '<span class="pill' + (eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
     });
+    html += '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>';
     app.innerHTML = installCardHtml() + html;
   }
 
