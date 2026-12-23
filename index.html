@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=33">
-<link rel="icon" href="icon.svg?v=33" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=33" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=33">
+<link rel="manifest" href="manifest.webmanifest?v=34">
+<link rel="icon" href="icon.svg?v=34" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=34" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=34">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=33"></script>
-<script src="track_google_sync.js?v=33"></script>
-<script src="qrcode.js?v=33"></script>
+<script src="google_config.js?v=34"></script>
+<script src="track_google_sync.js?v=34"></script>
+<script src="qrcode.js?v=34"></script>
 <style>
   :root {
     --bg: #121214;
@@ -191,6 +191,9 @@
   .qr-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .qr-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
   .qr-card .qr-icon-btn { margin: 0 auto; }
+  .unit-qr-list summary { cursor: pointer; padding: 10px 0; font-size: 13px; }
+  .unit-qr-card { border-top: 1px solid var(--line); padding: 12px 0; }
+  @media print { .unit-qr-list > :not(summary) { display: block !important; } .unit-qr-list summary { display: none; } }
   .qr-card strong { display: block; margin-bottom: 8px; }
   .qr-pop {
     position: fixed; inset: 0; z-index: 80;
@@ -352,7 +355,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 33;
+  const PAGE_BUILD = 34;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -405,8 +408,10 @@
     recordStream: null,
     saving: false,
     scanEq: "",
+    scanUnit: null,
     showQrSheet: false,
     qrPopupEq: "",
+    qrPopupUnit: null,
     settingsOpen: "",
     iconUploading: "",
     listScroll: 0,
@@ -767,14 +772,32 @@
   }
 
   function isProgressViewOnly() {
-    return isScanLocked();
+    return isScanLocked() && new URLSearchParams(location.search).get('scope') !== 'progress';
+  }
+
+  function readScanUnit() {
+    if (!state.scanEq) return null;
+    const raw = new URLSearchParams(location.search).get('unit');
+    if (raw == null) return null;
+    const eq = eqById(state.scanEq) || seedEqById(state.scanEq);
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 && n <= (parseInt(eq.qty, 10) || 1) ? n - 1 : -1;
+  }
+
+  function unitTarget(eq, index) {
+    if (!eq || !Number.isInteger(index) || index < 0) return null;
+    return unitsOf(eq)[index] || (index === 0 && Number(eq.qty) === 1 ? eq : null);
+  }
+
+  function canUpdateUnit(index) {
+    return !isProgressViewOnly() && (!isScanLocked() || state.scanUnit == null || state.scanUnit === index);
   }
 
   function scanNoteHtml() {
     if (!isScanLocked()) return "";
     const eq = seedEqById(state.scanEq);
     return '<section class="card role-note"><strong>已掃描 ' + esc(eq ? eq.name : state.scanEq) + '</strong>' +
-      '<p class="muted">登入後只顯示這台設備。可看問題記錄，進度只能查看。</p></section>';
+      '<p class="muted">' + (isProgressViewOnly() ? '登入後只顯示這台設備，進度只能查看。' : state.scanUnit === -1 ? '單台編號無效，請重新掃描正確的 QR Code。' : state.scanUnit != null ? '僅設定第 ' + (state.scanUnit + 1) + ' 台進度，不影響其他台。' : '可統一設定此設備全部台數，也可展開單台進度。') + '</p></section>';
   }
 
   function roleNoteHtml() {
@@ -784,16 +807,16 @@
       '<p class="muted">不能修改工作項目、段別或其他設定，也不能刪除資料。</p></section>';
   }
 
-  function eqScanUrl(eqId) {
+  function eqScanUrl(eqId, unit) {
     const local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
     const base = local
       ? (location.origin + location.pathname.replace(/index\.html$/i, ""))
       : LIVE_APP_URL;
-    return base.replace(/\/?$/, "/") + "?eq=" + encodeURIComponent(eqId);
+    return base.replace(/\/?$/, "/") + "?eq=" + encodeURIComponent(eqId) + "&scope=progress" + (unit != null ? "&unit=" + (unit + 1) : "");
   }
 
-  function qrImgHtml(eqId, size) {
-    return '<img alt="QR" data-qr="' + esc(eqId) + '" width="' + size + '" height="' + size + '">';
+  function qrImgHtml(eqId, size, unit) {
+    return '<img alt="QR" data-qr="' + esc(eqId) + '"' + (unit != null ? ' data-qr-unit="' + unit + '"' : '') + ' width="' + size + '" height="' + size + '">';
   }
 
   function settingsBtnHtml(key) {
@@ -862,18 +885,18 @@
     return html;
   }
 
-  function qrIconHtml(eqId) {
-    return '<button type="button" class="qr-icon-btn" data-qr-open="' + esc(eqId) + '" aria-label="放大 QR CODE">' +
-      qrImgHtml(eqId, 36) + "</button>";
+  function qrIconHtml(eqId, unit) {
+    return '<button type="button" class="qr-icon-btn" data-qr-open="' + esc(eqId) + '"' + (unit != null ? ' data-qr-unit="' + unit + '"' : '') + ' aria-label="放大 QR CODE">' +
+      qrImgHtml(eqId, 36, unit) + "</button>";
   }
 
   function qrPopupHtml() {
     if (!state.qrPopupEq) return "";
     const eq = eqById(state.qrPopupEq) || seedEqById(state.qrPopupEq);
     return '<div class="qr-pop" data-qr-close><div class="qr-pop-card">' +
-      "<strong>" + esc(eq ? eq.name : "QR CODE") + "</strong>" +
-      qrImgHtml(state.qrPopupEq, 240) +
-      '<p class="muted">掃描後登入，會直接進入這台的問題記錄。</p>' +
+      "<strong>" + esc((eq ? eq.name : "QR CODE") + (state.qrPopupUnit != null ? " 第 " + (state.qrPopupUnit + 1) + " 台" : "（全部）")) + "</strong>" +
+      qrImgHtml(state.qrPopupEq, 240, state.qrPopupUnit) +
+      '<p class="muted">掃描後登入，直接設定此 QR Code 對應的進度。</p>' +
       '<button type="button" class="btn-save" data-qr-close>關閉</button></div></div>';
   }
 
@@ -885,7 +908,8 @@
       if (!id) return;
       try {
         const qr = qrcode(0, "M");
-        qr.addData(eqScanUrl(id));
+        const rawUnit = img.getAttribute('data-qr-unit');
+        qr.addData(eqScanUrl(id, rawUnit == null ? null : Number(rawUnit)));
         qr.make();
         img.src = qr.createDataURL(6, 8);
       } catch (e) {}
@@ -894,12 +918,13 @@
 
   function applyScanLanding() {
     state.scanEq = readScanEq();
+    state.scanUnit = readScanUnit();
     if (!state.scanEq) return;
     state.showQrSheet = false;
     state.eqId = state.scanEq;
     state.issueEq = state.scanEq;
     state.taskKey = "";
-    state.tab = "list";
+    state.tab = isProgressViewOnly() ? "issue" : "progress";
   }
 
   function delIssueBtn(rec) {
@@ -1140,7 +1165,7 @@
   function renderLogin(msg) {
     renderTop();
     const scanEq = seedEqById(readScanEq());
-    const scanHint = scanEq ? ("已掃描 " + scanEq.name + "。登入後會直接進入這台設備的問題記錄，進度只能查看。") : "";
+    const scanHint = scanEq ? ("已掃描 " + scanEq.name + "。登入後會進入此 QR Code 對應的設備頁面。") : "";
     app.innerHTML = '<section class="login-screen" aria-label="登入"><div class="login-screen-hint">' +
       (scanHint ? '<p class="muted">' + esc(scanHint) + '</p>' : '') + '</div>' +
       '<button type="button" class="btn-cloud login-primary" data-login' + (updateShown ? ' disabled' : '') + '>登入</button>' +
@@ -1159,13 +1184,17 @@
   function renderQrSheet() {
     let html = '<button type="button" class="btn back no-print" data-back-qr>回設備清單</button>' +
       '<section class="card no-print"><strong>設備 QR CODE</strong>' +
-      '<p class="muted">每台設備一組。人員掃描後登入，會直接進入該設備的問題記錄，並且只能查看這台的進度。</p>' +
+      '<p class="muted">總 QR Code 設定全部台數；展開後可取得各單台 QR Code，掃描後只設定對應單台。</p>' +
       '<button type="button" class="btn-save" data-print-qr>列印全部</button></section>' +
       '<div class="qr-sheet">';
     (state.data.equipment || []).forEach(function (eq) {
       html += '<article class="qr-card"><strong>' + esc(eq.name) + "</strong>" +
         qrIconHtml(eq.id) +
-        '<p class="muted">' + esc(eq.seg) + "</p></article>";
+        '<p class="muted">' + esc(eq.seg) + ' · 全部 ' + esc(eq.qty) + ' 台</p>' +
+        '<details class="unit-qr-list"><summary>展開單台 QR CODE（' + esc(eq.qty) + ' 台）</summary>' +
+        Array.from({ length: Math.max(1, parseInt(eq.qty, 10) || 1) }, function (_, i) {
+          return '<div class="unit-qr-card"><strong>' + esc(eq.name) + ' 第 ' + (i + 1) + ' 台</strong>' + qrIconHtml(eq.id, i) + '</div>';
+        }).join('') + '</details></article>';
     });
     html += "</div>" + qrPopupHtml();
     app.innerHTML = html;
@@ -1176,6 +1205,7 @@
     if (state.showQrSheet && !isScanLocked()) return renderQrSheet();
     if (isScanLocked()) {
       state.eqId = state.scanEq;
+      if (state.scanUnit != null) return renderScannedUnit();
       if (state.taskKey) return renderTaskDetail();
       return renderEqDetail();
     }
@@ -1215,6 +1245,21 @@
     if (lastSeg) html += "</section>";
     app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml();
     paintQrCodes();
+  }
+
+  function renderScannedUnit() {
+    const eq = eqById(state.scanEq);
+    const index = state.scanUnit;
+    const unit = unitTarget(eq, index);
+    if (!unit) { app.innerHTML = roleNoteHtml() + '<section class="card">無效的單台編號，請重新掃描。</section>'; return; }
+    const pct = unit.pct != null ? unit.pct : derivedPct(tasksOf(eq), unit.done);
+    let html = roleNoteHtml() + '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + ' 第 ' + (index + 1) + ' 台</strong><span data-unit-summary="' + index + '">' + pct + '%</span></div>' +
+      '<p class="muted">以下變更只套用這一台。</p>';
+    if (canUpdateUnit(index)) html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-unit-pct="' + index + '" value="' + pct + '" aria-label="單台進度百分比"><span>%</span></div>';
+    tasksOf(eq).forEach(function (t) {
+      html += '<button type="button" class="task-btn' + (unit.done[t.key] ? ' on' : '') + '" data-unit-toggle="' + index + '" data-unit-task="' + esc(t.key) + '"' + (canUpdateUnit(index) ? '' : ' disabled') + '><span>' + esc(t.name) + '</span><span>' + (unit.done[t.key] ? '完成' : '未完成') + '</span></button>';
+    });
+    app.innerHTML = html + '</section>';
   }
 
   function renderEqDetail() {
@@ -2073,6 +2118,7 @@
     if (t.hasAttribute("data-nav-back")) { navigateBack(); return; }
     if (t.hasAttribute("data-qr-open")) {
       state.qrPopupEq = t.getAttribute("data-qr-open") || "";
+      state.qrPopupUnit = t.hasAttribute("data-qr-unit") ? Number(t.getAttribute("data-qr-unit")) : null;
       render();
       return;
     }
@@ -2099,7 +2145,8 @@
       const eq = eqById(state.eqId);
       if (!eq) return;
       const index = Number(t.getAttribute('data-unit-toggle'));
-      const unit = unitsOf(eq)[index];
+      if (!canUpdateUnit(index)) return;
+      const unit = unitTarget(eq, index);
       if (!unit) return;
       const key = t.getAttribute('data-unit-task');
       unit.done[key] = !unit.done[key]; unit.pct = null;
@@ -2188,6 +2235,7 @@
       if (!eq) return;
       const key = t.getAttribute("data-toggle");
       if (!eq.done) eq.done = {};
+      if (isScanLocked() && state.scanUnit != null) return;
       const next = !eq.done[key];
       unitsOf(eq).forEach(function (u) { u.done[key] = next; u.pct = null; });
       eq.done[key] = next;
@@ -2248,10 +2296,13 @@
     if (!eq || pct == null) { toast('請輸入 0 到 100 的進度'); return; }
     const units = unitsOf(eq);
     if (el.hasAttribute('data-unit-pct')) {
-      const unit = units[Number(el.getAttribute('data-unit-pct'))];
+      const index = Number(el.getAttribute('data-unit-pct'));
+      if (!canUpdateUnit(index)) return;
+      const unit = unitTarget(eq, index);
       if (!unit) return;
       unit.pct = pct;
     } else {
+      if (isScanLocked() && state.scanUnit != null) return;
       units.forEach(function (unit) { unit.pct = pct; });
       eq.pct = pct;
     }
@@ -2259,6 +2310,10 @@
     el.value = pct;
     persist('已更新進度');
     // Update values in place so leaving the field does not swallow the next click.
+    if (!units.length && state.scanUnit === 0) {
+      const summary = document.querySelector('[data-unit-summary="0"]');
+      if (summary) summary.textContent = eqPct(eq) + '%';
+    }
     const groupInput = document.querySelector('[data-eq-pct]');
     if (groupInput) groupInput.value = eqPct(eq);
     const label = document.querySelector('[data-detail-pct]');
@@ -2306,6 +2361,16 @@
     if (ev.target.matches("[data-eq-task-name]")) state.eqTaskName = ev.target.value || "";
   });
 
+  let qrPrintExpanded = [];
+  window.addEventListener('beforeprint', function () {
+    qrPrintExpanded = Array.from(document.querySelectorAll('.unit-qr-list')).filter(function (el) { return !el.open; });
+    qrPrintExpanded.forEach(function (el) { el.open = true; });
+  });
+  window.addEventListener('afterprint', function () {
+    qrPrintExpanded.forEach(function (el) { el.open = false; });
+    qrPrintExpanded = [];
+  });
+
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("./sw.js").catch(function () {});
   }
@@ -2324,6 +2389,7 @@
   });
 
   state.scanEq = readScanEq();
+  state.scanUnit = readScanUnit();
   showVersion();
   watchUpdates();
   showInstallBar();
