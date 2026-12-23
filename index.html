@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=35">
-<link rel="icon" href="icon.svg?v=35" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=35" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=35">
+<link rel="manifest" href="manifest.webmanifest?v=36">
+<link rel="icon" href="icon.svg?v=36" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=36" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=36">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=35"></script>
-<script src="track_google_sync.js?v=35"></script>
-<script src="qrcode.js?v=35"></script>
+<script src="google_config.js?v=36"></script>
+<script src="track_google_sync.js?v=36"></script>
+<script src="qrcode.js?v=36"></script>
 <style>
   :root {
     --bg: #121214;
@@ -318,6 +318,38 @@
   .login-screen .login-primary { justify-self: center; width: min(280px, 100%); min-height: 100px; border-radius: 24px; font-size: 36px; letter-spacing: .15em; padding: 20px; cursor: pointer; }
   .login-screen .login-primary:disabled { opacity: .45; cursor: default; }
   .login-screen-footer { padding-top: 16px; }
+  @media screen and (max-width: 559px) {
+    body.has-tabs {
+      height: 100dvh; min-height: 0; overflow: hidden;
+      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+      display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 8fr) minmax(0, 1fr);
+    }
+    body.has-tabs header.top {
+      grid-row: 1; position: relative; top: auto; min-height: 0; height: 100%;
+      padding: 3px 12px; display: flex; align-items: center;
+    }
+    body.has-tabs .top-row { width: 100%; gap: 8px; }
+    body.has-tabs header.top h1 { font-size: 17px; white-space: nowrap; }
+    body.has-tabs .account-summary { max-width: 65%; min-width: 0; }
+    body.has-tabs .account-btn,
+    body.has-tabs .account-avatar,
+    body.has-tabs .account-avatar-fallback { width: clamp(20px, 3.6dvh, 30px); height: clamp(20px, 3.6dvh, 30px); flex-shrink: 0; }
+    body.has-tabs .account-summary #pageVer { margin-top: 1px; font-size: 8px; }
+    body.has-tabs .account-summary .drive-quota { font-size: 8px; line-height: 1.1; margin-top: 1px; }
+    body.has-tabs main {
+      grid-row: 2; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior-y: contain;
+      padding: 12px 12px 16px; scrollbar-gutter: stable;
+    }
+    body.has-tabs.has-install main { padding-bottom: 160px; }
+    body.has-tabs nav.tabs {
+      grid-row: 3; position: relative; left: auto; right: auto; bottom: auto; transform: none;
+      height: 100%; min-height: 0; margin: 0 auto; padding: 4px 8px;
+    }
+    body.has-tabs nav.tabs button { min-height: 0; }
+    body.has-tabs .install-app {
+      bottom: calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 10 + env(safe-area-inset-bottom, 0px) + 8px);
+    }
+  }
 </style>
 </head>
 <body>
@@ -360,7 +392,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 35;
+  const PAGE_BUILD = 36;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -2077,6 +2109,19 @@
     }
   }
 
+  function usesContentScroll() {
+    return window.matchMedia('(max-width: 559px)').matches && document.body.classList.contains('has-tabs');
+  }
+
+  function contentScrollTop() {
+    return usesContentScroll() ? app.scrollTop : window.scrollY;
+  }
+
+  function scrollContentTo(top) {
+    if (usesContentScroll()) app.scrollTop = top;
+    else window.scrollTo(0, top);
+  }
+
   function navigateBack() {
     if (state.settingsOpen || state.qrPopupEq) {
       state.settingsOpen = ''; state.qrPopupEq = ''; render(); return;
@@ -2096,7 +2141,7 @@
     }
     if (isScanLocked()) state.eqId = state.scanEq;
     render();
-    window.scrollTo(0, scroll);
+    scrollContentTo(scroll);
   }
 
   document.body.addEventListener("click", function (ev) {
@@ -2209,12 +2254,12 @@
     }
     if (t.hasAttribute("data-eq")) {
       if (isScanLocked() && t.getAttribute("data-eq") !== state.scanEq) return;
-      state.listScroll = window.scrollY;
+      state.listScroll = contentScrollTop();
       state.eqId = t.getAttribute("data-eq");
       state.taskKey = "";
       state.settingsOpen = "";
       render();
-      window.scrollTo(0, 0);
+      scrollContentTo(0);
       return;
     }
     if (t.hasAttribute("data-task")) {
@@ -2231,7 +2276,7 @@
       state.taskKey = "";
       state.settingsOpen = "";
       render();
-      window.scrollTo(0, state.listScroll);
+      scrollContentTo(state.listScroll);
       return;
     }
     if (t.hasAttribute("data-toggle")) {
