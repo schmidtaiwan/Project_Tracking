@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=24">
-<link rel="icon" href="icon.svg?v=24" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=24" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=24">
+<link rel="manifest" href="manifest.webmanifest?v=25">
+<link rel="icon" href="icon.svg?v=25" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=25" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=25">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=24"></script>
-<script src="track_google_sync.js?v=24"></script>
-<script src="qrcode.js?v=24"></script>
+<script src="google_config.js?v=25"></script>
+<script src="track_google_sync.js?v=25"></script>
+<script src="qrcode.js?v=25"></script>
 <style>
   :root {
     --bg: #121214;
@@ -212,13 +212,14 @@
     position: fixed; left: 50%; right: auto; bottom: 0; z-index: 30;
     width: min(var(--phone), 100%);
     transform: translateX(-50%);
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    display: grid; grid-template-columns: 1fr 1fr .5fr .5fr;
     background: rgba(18, 18, 20, 0.96); border-top: 1px solid var(--line);
     padding: 6px 8px calc(6px + var(--safe-b));
   }
   nav.tabs button {
     border: 0; background: transparent; min-height: 52px; border-radius: 12px; color: var(--muted);
   }
+  nav.tabs [data-nav-back] { display: flex; align-items: center; justify-content: center; }
   nav.tabs button.on { background: var(--run); color: #121214; font-weight: 700; }
   .toast {
     position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
@@ -314,6 +315,7 @@
 <main id="app"></main>
 <nav class="tabs hidden" id="tabs">
   <button type="button" data-tab="progress" class="on">進度</button>
+  <button type="button" data-nav-back title="返回上一層" aria-label="返回上一層"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"></path></svg></button>
   <button type="button" data-tab="issue">記錄</button>
   <button type="button" data-tab="list">問題</button>
 </nav>
@@ -334,7 +336,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 24;
+  const PAGE_BUILD = 25;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1880,6 +1882,28 @@
     }
   }
 
+  function navigateBack() {
+    if (state.settingsOpen || state.qrPopupEq) {
+      state.settingsOpen = ''; state.qrPopupEq = ''; render(); return;
+    }
+    let scroll = 0;
+    if (state.tab !== 'progress') {
+      state.tab = 'progress';
+      if (!state.eqId) scroll = state.listScroll;
+    } else if (state.showQrSheet) {
+      state.showQrSheet = false; scroll = state.listScroll;
+    } else if (state.taskKey) {
+      state.taskKey = ''; state.draftFiles = [];
+    } else if (state.eqId && !isScanLocked()) {
+      state.eqId = ''; state.taskKey = ''; scroll = state.listScroll;
+    } else if (!state.eqId) {
+      scroll = state.listScroll;
+    }
+    if (isScanLocked()) state.eqId = state.scanEq;
+    render();
+    window.scrollTo(0, scroll);
+  }
+
   document.body.addEventListener("click", function (ev) {
     const qrClose = ev.target.closest("[data-qr-close]");
     if (qrClose && (ev.target === qrClose || qrClose.tagName === "BUTTON")) {
@@ -1895,6 +1919,7 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute("data-nav-back")) { navigateBack(); return; }
     if (t.hasAttribute("data-qr-open")) {
       state.qrPopupEq = t.getAttribute("data-qr-open") || "";
       render();
