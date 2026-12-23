@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=45">
-<link rel="icon" href="icon.svg?v=45" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=45" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=45">
+<link rel="manifest" href="manifest.webmanifest?v=46">
+<link rel="icon" href="icon.svg?v=46" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=46" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=46">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=45"></script>
-<script src="track_google_sync.js?v=45"></script>
-<script src="qrcode.js?v=45"></script>
+<script src="google_config.js?v=46"></script>
+<script src="track_google_sync.js?v=46"></script>
+<script src="qrcode.js?v=46"></script>
 <style>
   :root {
     --bg: #121214;
@@ -177,6 +177,8 @@
     border: 1px solid var(--line); background: #182028; color: #7ec8f0;
     display: inline-flex; align-items: center; justify-content: center;
   }
+  .report-equipment { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .report-equipment summary { cursor: pointer; padding: 6px 0; }
   .progress-list-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .progress-list-table th, .progress-list-table td { text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
   .progress-list-table th:last-child, .progress-list-table td:last-child { text-align: right; white-space: nowrap; }
@@ -403,7 +405,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 45;
+  const PAGE_BUILD = 46;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1274,25 +1276,128 @@
     paintQrCodes();
   }
 
-  function progressListHtml() {
-    if (!state.progressListOpen || isScanLocked()) return '';
+  function reportAttachments(list) {
+    return (list || []).map(function (p) {
+      const id = String(p.id || '');
+      const link = /^https:\/\//i.test(p.webViewLink || '') ? p.webViewLink : (id ? 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view' : '');
+      return { id: id, name: String(p.name || ''), url: link };
+    });
+  }
+
+  function reportRecords(list, kind) {
+    return (list || []).map(function (r) {
+      const row = { id: r.id || '', at: r.at || '', equipmentId: r.eqKey || '', equipment: r.eqLabel || '不指定設備', text: r.text || '', by: r.by || '', photos: reportAttachments(r.photos), audios: reportAttachments(r.audios), uploading: !!r.uploading, uploadError: r.uploadError || '' };
+      if (kind === 'issue') Object.assign(row, { resolved: r.resolved === true, handlingResult: r.handlingResult || '', resolutionAt: r.resolutionAt || '', resolutionBy: r.resolutionBy || '' });
+      else Object.assign(row, { taskKey: r.taskKey || '', taskName: r.taskName || '' });
+      return row;
+    }).sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+  }
+
+  function projectReportData() {
+    const data = state.data || {};
     const groups = new Map();
-    ((state.data && state.data.equipment) || []).forEach(function (eq) {
+    (data.equipment || []).forEach(function (eq) {
+      const units = unitsOf(eq);
+      const unitCount = units.length || 1;
+      const tasks = tasksOf(eq).map(function (t) {
+        const completed = units.length ? units.filter(function (u) { return u.done[t.key]; }).length : (eq.done && eq.done[t.key] ? 1 : 0);
+        return { key: t.key, name: t.name, completedUnits: completed, totalUnits: unitCount, percent: Math.round(completed * 100 / unitCount), complete: completed === unitCount };
+      });
+      const issues = issuesForEq(eq);
+      const handled = issues.filter(function (r) { return r.resolved === true; }).length;
+      const row = { id: eq.id, name: eq.name, quantity: unitCount, percent: eqPct(eq), tasks: tasks, issues: { handled: handled, unhandled: issues.length - handled, total: issues.length }, units: units.map(function (u, i) {
+        return { number: i + 1, percent: u.pct != null ? u.pct : derivedPct(tasksOf(eq), u.done), tasks: tasksOf(eq).map(function (t) { return { key: t.key, name: t.name, complete: !!u.done[t.key] }; }) };
+      }) };
       const seg = eq.seg || '未分類';
       if (!groups.has(seg)) groups.set(seg, []);
-      groups.get(seg).push(eq);
+      groups.get(seg).push(row);
     });
+    const segments = Array.from(groups, function (entry) {
+      const eqs = entry[1];
+      return { name: entry[0], percent: Math.round(eqs.reduce(function (sum, eq) { return sum + eq.percent; }, 0) / eqs.length), equipment: eqs };
+    });
+    const issues = reportRecords(data.issueRecords, 'issue');
+    const handled = issues.filter(function (r) { return r.resolved; }).length;
+    return { schema: 'project-tracking-report-v1', exportedAt: new Date().toISOString(), timezone: 'Asia/Taipei', build: PAGE_BUILD, project: { id: state.project.id, name: state.project.name }, cloudSavedAt: data.savedAt || '', synchronizationInProgress: state.saving, overallPercent: overall().pct, issueSummary: { handled: handled, unhandled: issues.length - handled, total: issues.length }, segments: segments, issueRecords: issues, progressRecords: reportRecords(data.progressRecords, 'progress') };
+  }
+
+  function reportRecordHtml(r, kind) {
+    return '<article class="issue-card"><div class="when">' + esc(formatTaiwanDateTime(r.at)) + '</div><strong>' + esc(r.equipment + (r.taskName ? ' · ' + r.taskName : '')) + '</strong><div class="text">' + esc(r.text) + '</div>' +
+      (kind === 'issue' ? '<p>' + (r.resolved ? '已處理' : '未處理') + '</p>' + (r.handlingResult ? '<div class="text">處理結果：' + esc(r.handlingResult) + '</div>' : '') + (r.resolutionAt ? '<p class="muted">' + esc(formatTaiwanDateTime(r.resolutionAt)) + ' · ' + esc(r.resolutionBy) + '</p>' : '') : '') +
+      '<p class="muted">' + esc(r.by) + '</p>' + r.photos.concat(r.audios).map(function (p) { return p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.name || '附件') + '</a> ' : ''; }).join('') +
+      (r.uploading || r.uploadError ? '<p class="muted">附件尚未完成同步</p>' : '') + '</article>';
+  }
+
+  function progressListHtml() {
+    if (!state.progressListOpen || isScanLocked()) return '';
+    const report = projectReportData();
     let html = '<div class="settings-pop" data-progress-list-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="progressListTitle"><div class="eq-head"><strong id="progressListTitle">' +
-      esc(state.project.name || 'VIVO R02') + ' 進度列表</strong><button type="button" class="btn" data-progress-list-close>關閉</button></div><div class="eq-head"><strong>全專案</strong><strong>' + overall().pct + '%</strong></div>';
-    groups.forEach(function (eqs, seg) {
-      const pct = Math.round(eqs.reduce(function (sum, eq) { return sum + eqPct(eq); }, 0) / eqs.length);
-      html += '<div class="progress-list-segment"><strong>' + esc(seg) + '</strong><strong>' + pct + '%</strong></div><table class="progress-list-table"><thead><tr><th scope="col">設備</th><th scope="col">數量</th><th scope="col">進度</th></tr></thead><tbody>';
-      eqs.forEach(function (eq) {
-        html += '<tr><th scope="row">' + esc(eq.name) + '</th><td>' + esc(eq.qty) + '</td><td>' + eqPct(eq) + '%</td></tr>';
+      esc(report.project.name) + ' 進度列表</strong><button type="button" class="btn" data-progress-list-close>關閉</button></div>' +
+      '<div class="row"><button type="button" class="btn" data-report-export="md">匯出報告 Markdown</button><button type="button" class="btn" data-report-export="json">匯出完整資料 JSON</button></div>' +
+      '<div class="eq-head"><strong>全專案</strong><strong>' + report.overallPercent + '%</strong></div><p>問題 ' + issueCountHtml(state.data.issueRecords) + '</p>';
+    report.segments.forEach(function (seg) {
+      html += '<div class="progress-list-segment"><strong>' + esc(seg.name) + '</strong><strong>' + seg.percent + '%</strong></div>';
+      seg.equipment.forEach(function (eq) {
+        html += '<details class="report-equipment" open><summary><strong>' + esc(eq.name) + ' · ' + eq.percent + '%</strong> · ' + eq.quantity + ' 台</summary><table class="progress-list-table"><thead><tr><th scope="col">工作項目</th><th scope="col">完成台數</th><th scope="col">完成率</th></tr></thead><tbody>';
+        eq.tasks.forEach(function (t) { html += '<tr><th scope="row">' + esc(t.name) + '</th><td>' + t.completedUnits + '/' + t.totalUnits + '</td><td>' + t.percent + '%</td></tr>'; });
+        html += '</tbody></table>';
+        if (eq.units.length) {
+          html += '<details><summary>單台進度</summary>';
+          eq.units.forEach(function (u) { html += '<p><strong>第 ' + u.number + ' 台 · ' + u.percent + '%</strong></p><p class="muted">' + u.tasks.map(function (t) { return esc(t.name) + '：' + (t.complete ? '完成' : '未完成'); }).join('／') + '</p>'; });
+          html += '</details>';
+        }
+        html += '</details>';
       });
-      html += '</tbody></table>';
     });
+    html += '<h3>問題記錄 ' + issueCountHtml(state.data.issueRecords) + '</h3>' + (report.issueRecords.map(function (r) { return reportRecordHtml(r, 'issue'); }).join('') || '<p class="muted">尚無問題記錄。</p>');
+    html += '<h3>進度記錄（' + report.progressRecords.length + '）</h3>' + (report.progressRecords.map(function (r) { return reportRecordHtml(r, 'progress'); }).join('') || '<p class="muted">尚無進度記錄。</p>');
     return html + '</section></div>';
+  }
+
+  function reportMarkdown(report) {
+    function cell(value) { return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '\|').replace(/[\r\n]+/g, ' '); }
+    function quote(value) { return String(value || '').split(/\r?\n/).map(function (line) { return '> ' + line.replace(/</g, '&lt;').replace(/>/g, '&gt;'); }).join('\n'); }
+    const lines = ['# ' + cell(report.project.name) + ' 工作報告資料', '', '- 匯出時間（台灣）：' + formatTaiwanDateTime(report.exportedAt), '- 版次：' + report.build, '- 全專案進度：' + report.overallPercent + '%', '- 問題：已處理 ' + report.issueSummary.handled + '／未處理 ' + report.issueSummary.unhandled + '／全部 ' + report.issueSummary.total, '- 最近雲端儲存：' + (formatTaiwanDateTime(report.cloudSavedAt) || '尚無時間'), '- 同步狀態：' + (report.synchronizationInProgress ? '同步中' : '目前畫面快照'), ''];
+    report.segments.forEach(function (seg) {
+      lines.push('## ' + cell(seg.name) + ' · ' + seg.percent + '%', '');
+      seg.equipment.forEach(function (eq) {
+        lines.push('### ' + cell(eq.name) + ' · ' + eq.percent + '%', '', '- 數量：' + eq.quantity, '- 問題：已處理 ' + eq.issues.handled + '／未處理 ' + eq.issues.unhandled, '', '| 工作項目 | 完成台數 | 完成率 |', '| --- | --- | --- |');
+        eq.tasks.forEach(function (t) { lines.push('| ' + cell(t.name) + ' | ' + t.completedUnits + '/' + t.totalUnits + ' | ' + t.percent + '% |'); });
+        lines.push('');
+        if (eq.units.length) {
+          lines.push('| 單台 | 進度 | 各項目狀態 |', '| --- | --- | --- |');
+          eq.units.forEach(function (u) { lines.push('| 第 ' + u.number + ' 台 | ' + u.percent + '% | ' + u.tasks.map(function (t) { return cell(t.name) + '：' + (t.complete ? '完成' : '未完成'); }).join('；') + ' |'); });
+          lines.push('');
+        }
+      });
+    });
+    function records(title, list, issue) {
+      lines.push('## ' + title + '（' + list.length + '）', '');
+      if (!list.length) lines.push('無', '');
+      list.forEach(function (r, i) {
+        lines.push('### ' + (i + 1) + '. ' + cell(r.equipment + (r.taskName ? ' · ' + r.taskName : '')), '', '- 記錄 ID：' + cell(r.id), '- 時間：' + formatTaiwanDateTime(r.at), '- 記錄帳號：' + cell(r.by), '', quote(r.text), '');
+        if (issue) lines.push('- 狀態：' + (r.resolved ? '已處理' : '未處理'), '- 處理更新時間：' + (formatTaiwanDateTime(r.resolutionAt) || '無'), '- 處理帳號：' + cell(r.resolutionBy), '', '處理結果：', '', quote(r.handlingResult || '尚未填寫'), '');
+        r.photos.concat(r.audios).forEach(function (p) { lines.push('- 附件：' + cell(p.name || p.id) + ' ' + (p.url || '')); });
+        if (r.uploading || r.uploadError) lines.push('- 附件狀態：尚未完成同步 ' + cell(r.uploadError));
+        lines.push('');
+      });
+    }
+    records('問題記錄', report.issueRecords, true);
+    records('進度記錄', report.progressRecords, false);
+    return lines.join('\n');
+  }
+
+  function exportProjectReport(format) {
+    if (!state.loggedIn || !state.data || isScanLocked()) return;
+    const report = projectReportData();
+    const json = format === 'json';
+    const blob = new Blob([json ? JSON.stringify(report, null, 2) : reportMarkdown(report)], { type: json ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const name = String(report.project.name || '專案追蹤').replace(/[<>:"/\|?*\x00-\x1f]/g, '_');
+    link.href = url; link.download = name + '_工作報告資料_' + formatTaiwanDateTime(report.exportedAt).replace(/[^0-9]/g, '') + (json ? '.json' : '.md');
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
   function renderProgress() {
@@ -2176,6 +2281,7 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute("data-report-export")) { exportProjectReport(t.getAttribute("data-report-export")); return; }
     if (t.hasAttribute('data-progress-list')) {
       if (isScanLocked()) return;
       state.progressListOpen = true; render(); return;

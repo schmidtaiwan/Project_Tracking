@@ -1,4 +1,4 @@
-const CACHE = "project-tracking-v45";
+const CACHE = "project-tracking-v46";
 
 function isVersionFile(url) {
   return /\/version\.json$/i.test(url.pathname);
