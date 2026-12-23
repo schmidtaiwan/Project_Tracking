@@ -1,0 +1,493 @@
+/* Google 登入 + Drive／Sheets 同步。帳號與共用根資料夾對齊 line-progress。 */
+(function (global) {
+  const cfg = global.GOOGLE_CONFIG || {};
+  const SCOPES = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email";
+  const PAYLOAD_CHUNK = 45000;
+  const state = {
+    account: null,
+    token: "",
+    ready: false
+  };
+  let tokenClient = null;
+  let tokenPending = null;
+  let tokenRequestGen = 0;
+  let tokenExpiresAt = 0;
+  let cachedAppFolderId = "";
+  let cachedIndexId = "";
+  const folderIdByProject = Object.create(null);
+  const sheetIdByProject = Object.create(null);
+
+  function waitForGis() {
+    if (global.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      const start = Date.now();
+      const timer = setInterval(function () {
+        if (global.google && google.accounts && google.accounts.oauth2) {
+          clearInterval(timer);
+          resolve();
+        } else if (Date.now() - start > 15000) {
+          clearInterval(timer);
+          reject(new Error("Google 登入模組載入失敗，請重新整理頁面。"));
+        }
+      }, 80);
+    });
+  }
+
+  function gisErrorMessage(err) {
+    const type = (err && (err.type || err.error)) || "";
+    if (type === "popup_closed" || type === "popup_failed_to_open") {
+      return "登入視窗被關閉或擋住。請允許彈出視窗後再按一次「登入 Google」。";
+    }
+    return (err && (err.message || err.type)) || "Google 登入失敗";
+  }
+
+  function settleTokenPending(gen, err, token) {
+    if (!tokenPending || tokenPending.gen !== gen) return;
+    const pending = tokenPending;
+    tokenPending = null;
+    clearTimeout(pending.timer);
+    if (err) pending.reject(err);
+    else pending.resolve(token);
+  }
+
+  function ensureInit() {
+    const id = String(cfg.clientId || "").trim();
+    if (!id) return Promise.reject(new Error("請先在 google_config.js 填入 Google 用戶端 ID"));
+    if (state.ready && tokenClient) return Promise.resolve();
+    return waitForGis().then(function () {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: id,
+        scope: SCOPES,
+        callback: function () {},
+        error_callback: function (err) {
+          const gen = tokenPending ? tokenPending.gen : 0;
+          settleTokenPending(gen, new Error(gisErrorMessage(err)));
+        }
+      });
+      state.ready = true;
+    });
+  }
+
+  function requestToken(prompt, hintEmail) {
+    return ensureInit().then(function () {
+      const gen = ++tokenRequestGen;
+      if (tokenPending) settleTokenPending(tokenPending.gen, new Error("superseded"));
+      return new Promise(function (resolve, reject) {
+        const timer = setTimeout(function () {
+          settleTokenPending(gen, new Error("登入逾時。若沒看到 Google 視窗，請允許彈出視窗後再按一次「登入 Google」。"));
+        }, 120000);
+        tokenPending = { gen: gen, resolve: resolve, reject: reject, timer: timer };
+        tokenClient.callback = function (resp) {
+          if (!tokenPending || tokenPending.gen !== gen) return;
+          if (resp && resp.error) {
+            settleTokenPending(gen, new Error(resp.error_description || resp.error));
+            return;
+          }
+          state.token = resp.access_token;
+          const sec = Number(resp.expires_in) || 3600;
+          tokenExpiresAt = Date.now() + Math.max(60, sec - 90) * 1000;
+          settleTokenPending(gen, null, resp.access_token);
+        };
+        const req = { prompt: prompt || "" };
+        if (hintEmail) req.hint = hintEmail;
+        try {
+          tokenClient.requestAccessToken(req);
+        } catch (e) {
+          settleTokenPending(gen, e instanceof Error ? e : new Error(String(e)));
+        }
+      });
+    });
+  }
+
+  function accountEmail() {
+    return String((state.account && (state.account.email || state.account.username)) || "").trim().toLowerCase();
+  }
+
+  function fetchUserEmail(token) {
+    return fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: "Bearer " + token }
+    }).then(function (r) {
+      if (!r.ok) return { email: "Google 使用者", name: "" };
+      return r.json();
+    }).then(function (u) {
+      state.account = { email: u.email || "Google 使用者", name: u.name || "", username: u.email || "" };
+      return state.account;
+    });
+  }
+
+  function login(opts) {
+    opts = opts || {};
+    const switchAccount = !!opts.switchAccount;
+    state.token = "";
+    tokenExpiresAt = 0;
+    if (switchAccount) {
+      cachedAppFolderId = "";
+      cachedIndexId = "";
+    }
+    const prompt = switchAccount ? "select_account" : (opts.prompt != null ? opts.prompt : "");
+    const hint = switchAccount ? "" : (opts.hint || accountEmail());
+    return requestToken(prompt, hint).then(fetchUserEmail);
+  }
+
+  function logout() {
+    const tok = state.token;
+    state.account = null;
+    state.token = "";
+    tokenExpiresAt = 0;
+    cachedAppFolderId = "";
+    cachedIndexId = "";
+    if (tok && global.google && google.accounts && google.accounts.oauth2) {
+      google.accounts.oauth2.revoke(tok, function () {});
+    }
+    return Promise.resolve();
+  }
+
+  function ensureToken() {
+    if (state.token && Date.now() < tokenExpiresAt) return Promise.resolve(state.token);
+    return login({ hint: accountEmail() }).then(function () { return state.token; });
+  }
+
+  function apiFetch(url, opts) {
+    opts = opts || {};
+    return ensureToken().then(function (token) {
+      const headers = Object.assign({ Authorization: "Bearer " + token }, opts.headers || {});
+      return fetch(url, Object.assign({}, opts, { headers: headers })).then(function (res) {
+        if (res.status !== 401) return res;
+        state.token = "";
+        tokenExpiresAt = 0;
+        return login({ hint: accountEmail() }).then(function () {
+          const retryHeaders = Object.assign({ Authorization: "Bearer " + state.token }, opts.headers || {});
+          return fetch(url, Object.assign({}, opts, { headers: retryHeaders }));
+        });
+      });
+    });
+  }
+
+  function readJson(res, label) {
+    if (res.ok) return res.json();
+    return res.text().then(function (t) {
+      throw new Error((label || "Google API") + "失敗 " + res.status + " " + t);
+    });
+  }
+
+  function q(s) {
+    return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  }
+
+  function driveSearch(query) {
+    const url = "https://www.googleapis.com/drive/v3/files?pageSize=20&fields=files(id,name,mimeType,parents)&q=" + encodeURIComponent(query);
+    return apiFetch(url).then(function (res) { return readJson(res, "搜尋雲端檔案"); }).then(function (data) {
+      return data.files || [];
+    });
+  }
+
+  function createDriveFile(meta) {
+    return apiFetch("https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(meta)
+    }).then(function (res) { return readJson(res, "建立雲端檔案"); });
+  }
+
+  function sharedRootId() {
+    return String(cfg.projectsRootId || "").trim();
+  }
+
+  function sanitizeName(name) {
+    return String(name || "新專案").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().slice(0, 80) || "新專案";
+  }
+
+  function findChild(parentId, name, mimeType) {
+    let query = "name = '" + q(name) + "' and '" + q(parentId) + "' in parents and trashed = false";
+    if (mimeType) query += " and mimeType = '" + q(mimeType) + "'";
+    return driveSearch(query).then(function (files) { return files[0] || null; });
+  }
+
+  function ensureFolder(parentId, name) {
+    return findChild(parentId, name, "application/vnd.google-apps.folder").then(function (hit) {
+      if (hit) return hit.id;
+      return createDriveFile({
+        name: name,
+        mimeType: "application/vnd.google-apps.folder",
+        parents: [parentId]
+      }).then(function (f) { return f.id; });
+    });
+  }
+
+  function ensureSpreadsheet(parentId, name) {
+    return findChild(parentId, name, "application/vnd.google-apps.spreadsheet").then(function (hit) {
+      if (hit) return hit.id;
+      return createDriveFile({
+        name: name,
+        mimeType: "application/vnd.google-apps.spreadsheet",
+        parents: [parentId]
+      }).then(function (f) { return f.id; });
+    });
+  }
+
+  function ensureAppFolderId() {
+    if (cachedAppFolderId) return Promise.resolve(cachedAppFolderId);
+    const root = sharedRootId();
+    if (!root) return Promise.reject(new Error("尚未設定共用雲端資料夾"));
+    return ensureFolder(root, cfg.appFolder || "專案追蹤").then(function (id) {
+      cachedAppFolderId = id;
+      return id;
+    });
+  }
+
+  function sheetTitles(spreadsheetId) {
+    return apiFetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) + "?fields=sheets.properties").then(function (res) {
+      return readJson(res, "讀取試算表");
+    }).then(function (data) {
+      return (data.sheets || []).map(function (s) { return s.properties && s.properties.title; }).filter(Boolean);
+    });
+  }
+
+  function ensureSheets(spreadsheetId, titles) {
+    return sheetTitles(spreadsheetId).then(function (have) {
+      const missing = titles.filter(function (t) { return have.indexOf(t) < 0; });
+      if (!missing.length) return spreadsheetId;
+      return apiFetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) + ":batchUpdate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requests: missing.map(function (title) {
+            return { addSheet: { properties: { title: title } } };
+          })
+        })
+      }).then(function (res) { return readJson(res, "新增工作表"); }).then(function () { return spreadsheetId; });
+    });
+  }
+
+  function clearValues(spreadsheetId, range) {
+    const url = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) +
+      "/values/" + encodeURIComponent(range) + ":clear";
+    return apiFetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function (res) {
+      if (res.status === 400 || res.status === 404) return {};
+      return readJson(res, "清除試算表");
+    });
+  }
+
+  function writeValues(spreadsheetId, range, values) {
+    const url = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) +
+      "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW";
+    return apiFetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ range: range, majorDimension: "ROWS", values: values })
+    }).then(function (res) { return readJson(res, "寫入試算表"); });
+  }
+
+  function replaceValues(spreadsheetId, sheetName, values) {
+    return clearValues(spreadsheetId, sheetName).then(function () {
+      return writeValues(spreadsheetId, sheetName + "!A1", values);
+    });
+  }
+
+  function readValues(spreadsheetId, range) {
+    const url = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) +
+      "/values/" + encodeURIComponent(range);
+    return apiFetch(url).then(function (res) {
+      if (res.status === 400 || res.status === 404) return [];
+      return readJson(res, "讀取試算表");
+    }).then(function (data) { return (data && data.values) || []; });
+  }
+
+  function chunkString(s, size) {
+    const str = String(s || "");
+    const out = [];
+    for (let i = 0; i < str.length; i += size) out.push(str.slice(i, i + size));
+    return out.length ? out : [""];
+  }
+
+  function payloadToMeta(payload) {
+    const chunks = chunkString(JSON.stringify(payload || {}), PAYLOAD_CHUNK);
+    const rows = [["key", "value"], ["schema", "project-tracking-v1"], ["savedAt", (payload && payload.savedAt) || new Date().toISOString()], ["payloadChunks", String(chunks.length)]];
+    chunks.forEach(function (c, i) { rows.push(["payload_" + i, c]); });
+    return rows;
+  }
+
+  function metaToPayload(rows) {
+    const map = {};
+    (rows || []).forEach(function (r) {
+      if (r && r[0]) map[r[0]] = r[1];
+    });
+    const n = Number(map.payloadChunks || 0);
+    if (n > 0) {
+      let raw = "";
+      for (let i = 0; i < n; i++) raw += map["payload_" + i] || "";
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+    if (map.payload) {
+      try { return JSON.parse(map.payload); } catch (e) { return null; }
+    }
+    return null;
+  }
+
+  function trackRows(payload) {
+    const tasks = (payload && payload.tasks) || [];
+    const header = ["段", "設備", "數量"].concat(tasks.map(function (t) { return t.name; }));
+    const rows = [header];
+    ((payload && payload.equipment) || []).forEach(function (eq) {
+      const line = [eq.seg || "", eq.name || "", eq.qty || ""];
+      tasks.forEach(function (t) {
+        line.push(eq.done && eq.done[t.key] ? "完成" : "未完成");
+      });
+      rows.push(line);
+    });
+    return rows;
+  }
+
+  function issueRows(payload) {
+    const rows = [["時間", "設備", "問題", "照片", "帳號"]];
+    ((payload && payload.issueRecords) || []).forEach(function (r) {
+      const photos = (r.photos || []).map(function (p) { return p.webViewLink || p.id || ""; }).join("\n");
+      rows.push([r.at || "", r.eqLabel || "", r.text || "", photos, r.by || ""]);
+    });
+    return rows;
+  }
+
+  function ensureIndexId() {
+    if (cachedIndexId) return Promise.resolve(cachedIndexId);
+    const root = sharedRootId();
+    return ensureSpreadsheet(root, cfg.indexSpreadsheetName || "專案追蹤_專案索引").then(function (id) {
+      return ensureSheets(id, [cfg.indexSheetName || "projects"]).then(function () {
+        cachedIndexId = id;
+        return id;
+      });
+    });
+  }
+
+  function defaultProjects() {
+    return [{ id: "vivo-r02", name: "VIVO R02" }];
+  }
+
+  function listProjects() {
+    return ensureIndexId().then(function (id) {
+      return readValues(id, (cfg.indexSheetName || "projects") + "!A:C");
+    }).then(function (rows) {
+      const list = [];
+      (rows || []).slice(1).forEach(function (r) {
+        if (r && (r[0] || r[1])) list.push({ id: r[0] || r[1], name: r[1] || r[0] });
+      });
+      if (list.length) return list;
+      const seed = defaultProjects();
+      return writeValues(cachedIndexId, (cfg.indexSheetName || "projects") + "!A1", [["id", "name", "updatedAt"]].concat(seed.map(function (p) {
+        return [p.id, p.name, new Date().toISOString()];
+      }))).then(function () { return seed; });
+    });
+  }
+
+  function ensureProjectFolder(project) {
+    const key = String((project && (project.id || project.name)) || "");
+    if (folderIdByProject[key]) return Promise.resolve(folderIdByProject[key]);
+    return ensureAppFolderId().then(function (appId) {
+      return ensureFolder(appId, sanitizeName(project && project.name));
+    }).then(function (id) {
+      folderIdByProject[key] = id;
+      return id;
+    });
+  }
+
+  function ensureProjectSheet(project) {
+    const key = String((project && (project.id || project.name)) || "");
+    if (sheetIdByProject[key]) return Promise.resolve(sheetIdByProject[key]);
+    return ensureProjectFolder(project).then(function (folderId) {
+      return ensureSpreadsheet(folderId, sanitizeName(project && project.name) + "_專案追蹤");
+    }).then(function (id) {
+      return ensureSheets(id, [cfg.sheetMeta || "_meta", cfg.sheetTrack || "設備事項", cfg.sheetIssues || "問題記錄"]);
+    }).then(function (id) {
+      sheetIdByProject[key] = id;
+      return id;
+    });
+  }
+
+  function loadProject(project) {
+    return ensureProjectSheet(project).then(function (id) {
+      return readValues(id, (cfg.sheetMeta || "_meta") + "!A:B");
+    }).then(metaToPayload);
+  }
+
+  function saveProject(project, payload) {
+    const body = Object.assign({}, payload, { savedAt: new Date().toISOString() });
+    return ensureProjectSheet(project).then(function (id) {
+      return replaceValues(id, cfg.sheetMeta || "_meta", payloadToMeta(body)).then(function () {
+        return replaceValues(id, cfg.sheetTrack || "設備事項", trackRows(body));
+      }).then(function () {
+        return replaceValues(id, cfg.sheetIssues || "問題記錄", issueRows(body));
+      }).then(function () { return body; });
+    });
+  }
+
+  function ensurePhotosFolder(project) {
+    return ensureProjectFolder(project).then(function (folderId) {
+      return ensureFolder(folderId, cfg.photosFolder || "photos");
+    });
+  }
+
+  function guessMime(file) {
+    if (file && file.type) return file.type;
+    const n = String((file && file.name) || "").toLowerCase();
+    if (/\.png$/.test(n)) return "image/png";
+    if (/\.webp$/.test(n)) return "image/webp";
+    return "image/jpeg";
+  }
+
+  function uploadPhoto(project, file, label) {
+    if (!file) return Promise.reject(new Error("未選擇檔案"));
+    const mime = guessMime(file);
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const base = String(file.name || "photo.jpg").replace(/[\\/:*?"<>|]/g, "_");
+    const prefix = label ? String(label).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) + "_" : "";
+    const name = prefix + stamp + "_" + base;
+    return ensurePhotosFolder(project).then(function (folderId) {
+      const meta = { name: name, mimeType: mime, parents: [folderId] };
+      const boundary = "----track" + String(Date.now()) + Math.random().toString(16).slice(2);
+      return file.arrayBuffer().then(function (buf) {
+        const metaPart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n";
+        const binHead = "--" + boundary + "\r\nContent-Type: " + mime + "\r\n\r\n";
+        const tail = "\r\n--" + boundary + "--";
+        const head = new TextEncoder().encode(metaPart + binHead);
+        const end = new TextEncoder().encode(tail);
+        const body = new Uint8Array(head.length + buf.byteLength + end.length);
+        body.set(head, 0);
+        body.set(new Uint8Array(buf), head.length);
+        body.set(end, head.length + buf.byteLength);
+        return apiFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink", {
+          method: "POST",
+          headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+          body: body
+        }).then(function (res) { return readJson(res, "上傳照片"); }).then(function (f) {
+          return {
+            id: f.id,
+            name: f.name || name,
+            webViewLink: f.webViewLink || ("https://drive.google.com/file/d/" + f.id + "/view")
+          };
+        });
+      });
+    });
+  }
+
+  function downloadPhotoBlob(fileId) {
+    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media").then(function (res) {
+      if (!res.ok) return res.text().then(function (t) { throw new Error("下載照片失敗 " + res.status + " " + t); });
+      return res.blob();
+    });
+  }
+
+  global.TrackCloud = {
+    state: state,
+    login: login,
+    logout: logout,
+    accountEmail: accountEmail,
+    listProjects: listProjects,
+    loadProject: loadProject,
+    saveProject: saveProject,
+    uploadPhoto: uploadPhoto,
+    downloadPhotoBlob: downloadPhotoBlob
+  };
+})(window);

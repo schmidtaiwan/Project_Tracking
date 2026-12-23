@@ -1,3 +1,20 @@
 # 專案追蹤
 
-專案追蹤工作區。
+手機網頁：追蹤 R02 各設備的機構調校、動作測試、ATS測試、產品測試，並上傳問題記錄與照片。
+
+- Repo：https://github.com/schmidtaiwan/Project_Tracking
+- 登入與雲端儲存方式對齊 [line-progress](https://github.com/schmidtaiwan/line-progress)：Google 登入、共用雲端硬碟、Google 試算表。
+
+## 本機開啟
+
+用瀏覽器開 `index.html` 前，請先以本機伺服器提供檔案，例如：
+
+```
+python -m http.server 8080
+```
+
+再開 `http://127.0.0.1:8080/`。
+
+## Google 登入
+
+沿用 line-progress 的 OAuth 用戶端與共用資料夾「網頁專案使用」。若新網址無法登入，到 Google Cloud 把該網址加進「已授權的 JavaScript 來源」。

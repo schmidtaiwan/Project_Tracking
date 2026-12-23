@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="專案追蹤">
+<meta name="theme-color" content="#16324a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>專案追蹤</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="google_config.js"></script>
+<script src="track_google_sync.js"></script>
+<style>
+  :root {
+    --bg: #eef1f4;
+    --card: #fff;
+    --ink: #1c2430;
+    --muted: #5c6775;
+    --line: #d8dee6;
+    --navy: #16324a;
+    --run: #1d6fa5;
+    --done: #1e7a46;
+    --idle: #66707c;
+    --high: #c0392b;
+    --shadow: 0 1px 2px rgba(20,32,48,.06), 0 8px 24px rgba(20,32,48,.05);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+  button, select, textarea, input { font: inherit; }
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--navy); color: #fff;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  }
+  header.top h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  .top-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .top-sub { margin: 6px 0 0; color: #d5e2ee; font-size: 13px; }
+  .icon-btn {
+    border: 0; background: rgba(255,255,255,.12); color: #fff;
+    min-width: 44px; min-height: 44px; border-radius: 12px; padding: 0 10px;
+  }
+  main { padding: 12px 12px calc(84px + var(--safe-b)); }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 14px;
+    box-shadow: var(--shadow); margin-bottom: 12px;
+  }
+  .muted { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .login-gate { margin: 24px 4px; }
+  .login-gate h2 { margin: 0 0 8px; font-size: 22px; }
+  .btn, .btn-save, .btn-photo, .btn-del {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 12px; min-height: 48px; padding: 10px 14px;
+  }
+  .btn-cloud, .btn-save {
+    width: 100%; border: 0; background: var(--run); color: #fff; font-weight: 700;
+  }
+  .btn-save { margin-top: 8px; }
+  .progress-wrap { height: 10px; background: #e4ebf1; border-radius: 99px; overflow: hidden; }
+  .progress-bar { height: 100%; background: var(--done); width: 0; }
+  .stat-row { display: flex; gap: 8px; margin-top: 10px; }
+  .stat { flex: 1; background: #f5f8fb; border-radius: 12px; padding: 10px; }
+  .stat b { display: block; font-size: 20px; }
+  .seg-title { margin: 16px 4px 8px; font-size: 14px; color: var(--muted); font-weight: 700; }
+  .eq-card { display: block; width: 100%; text-align: left; border: 0; }
+  .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .eq-name { font-weight: 700; font-size: 17px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .pill {
+    border-radius: 999px; padding: 4px 8px; font-size: 12px;
+    background: #eef2f5; color: var(--idle);
+  }
+  .pill.on { background: #e5f6ec; color: var(--done); }
+  .task-btn {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    min-height: 56px; margin-bottom: 8px; border-radius: 14px;
+    border: 1px solid var(--line); background: #fff; padding: 0 14px;
+  }
+  .task-btn.on { background: #e5f6ec; border-color: #b7e0c5; color: var(--done); font-weight: 700; }
+  .issue-form label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 13px; }
+  .issue-form select, .issue-form textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff;
+  }
+  .issue-form textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn-photo { background: #e3f0f9; border-color: #c5dced; }
+  .btn-photo.is-listening { background: #b42318; color: #fff; border-color: #b42318; }
+  .photo-input { display: none !important; }
+  .issue-card { border-top: 1px solid var(--line); padding: 12px 0; }
+  .issue-card:first-child { border-top: 0; }
+  .when { font-weight: 700; color: var(--navy); }
+  .eq { font-weight: 700; margin: 4px 0; }
+  .text { white-space: pre-wrap; line-height: 1.45; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .thumbs img, .thumbs a {
+    width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #eef2f5;
+    display: block;
+  }
+  .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    background: #fff; border-top: 1px solid var(--line);
+    padding: 6px 8px calc(6px + var(--safe-b));
+  }
+  nav.tabs button {
+    border: 0; background: transparent; min-height: 52px; border-radius: 12px; color: var(--muted);
+  }
+  nav.tabs button.on { background: #e8f2f8; color: var(--navy); font-weight: 700; }
+  .toast {
+    position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+    background: #16324a; color: #fff; padding: 10px 14px; border-radius: 12px;
+    display: none; z-index: 40; max-width: calc(100% - 24px);
+  }
+  .toast.show { display: block; }
+  .hidden { display: none !important; }
+  .back { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div>
+      <h1>專案追蹤</h1>
+      <p class="top-sub" id="topSub">請先登入 Google</p>
+    </div>
+    <button type="button" class="icon-btn" id="btnAccount" hidden>帳號</button>
+  </div>
+</header>
+<main id="app"></main>
+<nav class="tabs hidden" id="tabs">
+  <button type="button" data-tab="progress" class="on">進度</button>
+  <button type="button" data-tab="issue">記錄</button>
+  <button type="button" data-tab="list">問題</button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  const TASKS = [
+    { key: "mech", name: "機構調校" },
+    { key: "motion", name: "動作測試" },
+    { key: "ats", name: "ATS測試" },
+    { key: "product", name: "產品測試" }
+  ];
+  const R02_EQUIPMENT = [
+    { id: "board-loader", seg: "板階段", name: "送板機", qty: "1" },
+    { id: "ict", seg: "板階段", name: "ICT機", qty: "2" },
+    { id: "depanel", seg: "板階段", name: "分板機", qty: "1" },
+    { id: "workbench", seg: "組立段", name: "工作桌", qty: "4" },
+    { id: "lift-r", seg: "組立段", name: "右升降機", qty: "1" },
+    { id: "screw-m", seg: "組立段", name: "M鎖螺絲", qty: "1" },
+    { id: "lift-l", seg: "組立段", name: "左升降機", qty: "1" },
+    { id: "loader", seg: "測試前段", name: "上料機", qty: "1" },
+    { id: "hipot", seg: "測試前段", name: "Hi pot機", qty: "1" },
+    { id: "burnin", seg: "測試前段", name: "Burn in", qty: "12" },
+    { id: "carrier-sep", seg: "測試前段", name: "載具分離機", qty: "1" },
+    { id: "sfr", seg: "測試後段", name: "SFR機", qty: "1" },
+    { id: "optical", seg: "測試後段", name: "光學機", qty: "1" },
+    { id: "audio", seg: "測試後段", name: "Audio機", qty: "1" },
+    { id: "rf", seg: "測試後段", name: "RF機", qty: "1" },
+    { id: "adapter", seg: "測試後段", name: "轉接機", qty: "1" },
+    { id: "fw", seg: "測試後段", name: "韌體更新機", qty: "1" },
+    { id: "unloader", seg: "測試後段", name: "下料機", qty: "1" },
+    { id: "leak", seg: "測試後段", name: "氣密機", qty: "1" }
+  ];
+
+  const state = {
+    loggedIn: false,
+    loading: false,
+    tab: "progress",
+    project: { id: "vivo-r02", name: "VIVO R02" },
+    data: null,
+    eqId: "",
+    issueEq: "",
+    issueText: "",
+    draftFiles: [],
+    speech: null,
+    saving: false
+  };
+
+  const app = document.getElementById("app");
+  const tabs = document.getElementById("tabs");
+  const topSub = document.getElementById("topSub");
+  const btnAccount = document.getElementById("btnAccount");
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function taiwanNow() {
+    return new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: false
+    }).format(new Date()).replace(" ", " ");
+  }
+
+  function emptyDone() {
+    const done = {};
+    TASKS.forEach(function (t) { done[t.key] = false; });
+    return done;
+  }
+
+  function seedPayload() {
+    return {
+      schema: "project-tracking-v1",
+      projectId: "vivo-r02",
+      projectName: "VIVO R02",
+      tasks: TASKS,
+      equipment: R02_EQUIPMENT.map(function (eq) {
+        return { id: eq.id, seg: eq.seg, name: eq.name, qty: eq.qty, done: emptyDone() };
+      }),
+      issueRecords: []
+    };
+  }
+
+  function mergePayload(saved) {
+    const base = seedPayload();
+    if (!saved || typeof saved !== "object") return base;
+    const byId = {};
+    (saved.equipment || []).forEach(function (eq) { if (eq && eq.id) byId[eq.id] = eq; });
+    base.equipment = base.equipment.map(function (eq) {
+      const old = byId[eq.id] || {};
+      const done = emptyDone();
+      TASKS.forEach(function (t) { done[t.key] = !!(old.done && old.done[t.key]); });
+      return Object.assign({}, eq, { done: done });
+    });
+    base.issueRecords = Array.isArray(saved.issueRecords) ? saved.issueRecords : [];
+    base.savedAt = saved.savedAt || "";
+    return base;
+  }
+
+  function storeKey() {
+    const email = (window.TrackCloud && TrackCloud.accountEmail()) || "anon";
+    return "project_tracking_" + email + "_vivo-r02";
+  }
+
+  function saveLocal() {
+    try { localStorage.setItem(storeKey(), JSON.stringify(state.data)); } catch (e) {}
+  }
+
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(storeKey());
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function eqById(id) {
+    return ((state.data && state.data.equipment) || []).find(function (eq) { return eq.id === id; }) || null;
+  }
+
+  function eqLabel(eq) {
+    if (!eq) return "不指定設備";
+    return [eq.seg, eq.name].filter(Boolean).join(" ");
+  }
+
+  function progressOf(eq) {
+    const n = TASKS.filter(function (t) { return eq.done && eq.done[t.key]; }).length;
+    return { n: n, total: TASKS.length };
+  }
+
+  function overall() {
+    const eqs = (state.data && state.data.equipment) || [];
+    let n = 0;
+    eqs.forEach(function (eq) { n += progressOf(eq).n; });
+    const total = eqs.length * TASKS.length;
+    return { n: n, total: total, pct: total ? Math.round(n * 100 / total) : 0 };
+  }
+
+  function persist(msg) {
+    saveLocal();
+    if (!window.TrackCloud || !state.loggedIn) return Promise.resolve();
+    state.saving = true;
+    renderTop();
+    return TrackCloud.saveProject(state.project, state.data).then(function (saved) {
+      state.data.savedAt = saved.savedAt;
+      saveLocal();
+      if (msg) toast(msg);
+    }).catch(function (e) {
+      toast("已存在本機，雲端尚未寫入：" + (e.message || e));
+    }).then(function () {
+      state.saving = false;
+      renderTop();
+    });
+  }
+
+  function renderTop() {
+    if (!state.loggedIn) {
+      topSub.textContent = "請先登入 Google";
+      btnAccount.hidden = true;
+      tabs.classList.add("hidden");
+      return;
+    }
+    const email = TrackCloud.accountEmail();
+    topSub.textContent = (state.project.name || "VIVO R02") + "　｜　" + email + (state.saving ? "　｜　同步中" : "");
+    btnAccount.hidden = false;
+    tabs.classList.remove("hidden");
+    Array.prototype.forEach.call(tabs.querySelectorAll("button"), function (btn) {
+      btn.classList.toggle("on", btn.getAttribute("data-tab") === state.tab);
+    });
+  }
+
+  function renderLogin(msg) {
+    renderTop();
+    app.innerHTML = '<div class="card login-gate"><h2>登入後繼續</h2>' +
+      '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
+      '<button type="button" class="btn-cloud" data-login>登入 Google</button></div>';
+  }
+
+  function renderLoading(msg) {
+    renderTop();
+    app.innerHTML = '<div class="card login-gate"><h2>載入資料中</h2><p class="muted">' + esc(msg || "正在讀取雲端專案…") + "</p></div>";
+  }
+
+  function renderProgress() {
+    if (state.eqId) return renderEqDetail();
+    const ov = overall();
+    let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span></div>' +
+      '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
+      '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
+      '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
+      '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
+      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p></section>';
+    let lastSeg = "";
+    (state.data.equipment || []).forEach(function (eq) {
+      if (eq.seg !== lastSeg) {
+        html += '<div class="seg-title">' + esc(eq.seg) + "</div>";
+        lastSeg = eq.seg;
+      }
+      const p = progressOf(eq);
+      html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-name">' +
+        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "</span></div><div class=\"pills\">" +
+        TASKS.map(function (t) {
+          return '<span class="pill' + (eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
+        }).join("") + "</div></button>";
+    });
+    app.innerHTML = html;
+  }
+
+  function renderEqDetail() {
+    const eq = eqById(state.eqId);
+    if (!eq) { state.eqId = ""; return renderProgress(); }
+    const p = progressOf(eq);
+    let html = '<button type="button" class="btn back" data-back>回設備清單</button>' +
+      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + p.n + "/" + p.total + "</span></div>" +
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p></section>";
+    TASKS.forEach(function (t) {
+      const on = !!eq.done[t.key];
+      html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-toggle="' + esc(t.key) + '"><span>' +
+        esc(t.name) + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
+    });
+    const issues = (state.data.issueRecords || []).filter(function (r) { return r.eqKey === eq.id; }).slice().reverse();
+    html += '<section class="card"><strong>這台設備的問題</strong>' +
+      (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
+      '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
+    app.innerHTML = html;
+    hydrateThumbs();
+  }
+
+  function issueHtml(rec) {
+    const photos = rec.photos || [];
+    const locals = rec.localPhotos || [];
+    let thumbs = "";
+    if (rec.uploading && locals.length) {
+      thumbs = locals.map(function (url) { return '<img alt="" src="' + esc(url) + '">'; }).join("");
+    } else {
+      thumbs = photos.map(function (p) {
+        return '<a href="' + esc(p.webViewLink || "#") + '" target="_blank" rel="noopener" data-photo="' + esc(p.id || "") + '"><img alt="" data-photo-img="' + esc(p.id || "") + '"></a>';
+      }).join("");
+    }
+    return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
+      esc(rec.eqLabel || "不指定設備") + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
+      (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
+      (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
+      (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
+      '<button type="button" class="btn-del" data-del="' + esc(rec.id) + '">刪除</button></article>';
+  }
+
+  function renderIssueForm() {
+    const opts = (state.data.equipment || []).map(function (eq) {
+      return '<option value="' + esc(eq.id) + '"' + (eq.id === state.issueEq ? " selected" : "") + ">" + esc(eqLabel(eq)) + "</option>";
+    }).join("");
+    const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
+    const today = taiwanNow().slice(0, 10);
+    const todayList = (state.data.issueRecords || []).filter(function (r) {
+      return (!state.issueEq || r.eqKey === state.issueEq) && String(r.at || "").slice(0, 10) === today;
+    }).slice().reverse();
+    app.innerHTML = '<form class="card issue-form" data-issue-form>' +
+      "<h2 style=\"margin:0 0 8px\">新增問題記錄</h2>" +
+      '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq><option value="">不指定設備</option>' + opts + "</select>" +
+      '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
+      '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
+      (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進問題點") + "</span></div>" +
+      "<label>照片</label><div class=\"row\">" +
+      '<button type="button" class="btn-photo" data-camera>拍照</button>' +
+      '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
+      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
+      '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
+      '<span class="muted">' + esc(fileNote) + "</span></div>" +
+      '<p class="muted">送出當下自動記錄台灣時間。</p>' +
+      '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
+      '<section class="card"><strong>今日記錄</strong>' +
+      (todayList.map(issueHtml).join("") || '<p class="muted">今天還沒有記錄。</p>') + "</section>";
+    hydrateThumbs();
+  }
+
+  function renderIssueList() {
+    const list = (state.data.issueRecords || []).slice().reverse();
+    app.innerHTML = '<section class="card"><strong>問題記錄 ' + (list.length ? "（" + list.length + "）" : "") + "</strong>" +
+      (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') + "</section>";
+    hydrateThumbs();
+  }
+
+  function render() {
+    renderTop();
+    if (!state.loggedIn) return renderLogin();
+    if (!state.data) return renderLoading();
+    if (state.tab === "issue") return renderIssueForm();
+    if (state.tab === "list") return renderIssueList();
+    return renderProgress();
+  }
+
+  function hydrateThumbs() {
+    if (!window.TrackCloud || !state.loggedIn) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-photo-img]"), function (img) {
+      const id = img.getAttribute("data-photo-img");
+      if (!id || img.getAttribute("src")) return;
+      TrackCloud.downloadPhotoBlob(id).then(function (blob) {
+        img.src = URL.createObjectURL(blob);
+      }).catch(function () {});
+    });
+  }
+
+  function afterLogin() {
+    state.loggedIn = true;
+    state.loading = true;
+    renderLoading("已登入，正在載入雲端資料…");
+    const local = loadLocal();
+    if (local) state.data = mergePayload(local);
+    return TrackCloud.listProjects().then(function (list) {
+      const found = (list || []).find(function (p) { return p.id === "vivo-r02" || p.name === "VIVO R02"; });
+      if (found) state.project = found;
+      return TrackCloud.loadProject(state.project);
+    }).then(function (cloud) {
+      state.data = mergePayload(cloud || local || seedPayload());
+      saveLocal();
+      if (!cloud) return persist();
+    }).catch(function (e) {
+      state.data = mergePayload(local || seedPayload());
+      toast("雲端載入失敗，先使用本機資料：" + (e.message || e));
+    }).then(function () {
+      state.loading = false;
+      render();
+    });
+  }
+
+  function login() {
+    renderLoading("請在跳出的 Google 視窗選帳號。");
+    TrackCloud.login().then(afterLogin).catch(function (e) {
+      renderLogin(e.message || String(e));
+    });
+  }
+
+  function addIssue() {
+    const textEl = document.querySelector("[data-issue-text]");
+    const eqEl = document.querySelector("[data-issue-eq]");
+    const text = ((textEl && textEl.value) || "").trim();
+    if (!text && !state.draftFiles.length) {
+      toast("請填問題點或加上照片");
+      return;
+    }
+    const eq = eqById(eqEl && eqEl.value);
+    const rec = {
+      id: "iss-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8),
+      at: taiwanNow(),
+      eqKey: eq ? eq.id : "",
+      eqLabel: eq ? eqLabel(eq) : "不指定設備",
+      text: text,
+      photos: [],
+      by: TrackCloud.accountEmail(),
+      uploading: state.draftFiles.length > 0,
+      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); })
+    };
+    const files = state.draftFiles.slice();
+    state.issueText = "";
+    state.draftFiles = [];
+    state.data.issueRecords.push(rec);
+    saveLocal();
+    render();
+    const uploads = files.map(function (file) {
+      return TrackCloud.uploadPhoto(state.project, file, rec.eqLabel).then(function (p) {
+        rec.photos.push(p);
+      });
+    });
+    Promise.all(uploads).then(function () {
+      rec.uploading = false;
+      rec.localPhotos = [];
+      return persist("已新增問題記錄");
+    }).catch(function (e) {
+      rec.uploading = false;
+      rec.uploadError = e.message || String(e);
+      saveLocal();
+      toast("記錄已留下，照片上傳失敗");
+    }).then(render);
+  }
+
+  function toggleSpeech() {
+    if (state.speech) {
+      try { state.speech.stop(); } catch (e) {}
+      state.speech = null;
+      render();
+      return;
+    }
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) { toast("此瀏覽器不支援錄音轉文字，請用 Chrome"); return; }
+    const rec = new Ctor();
+    state.speech = rec;
+    rec.lang = "zh-TW";
+    rec.continuous = true;
+    rec.interimResults = true;
+    const base = state.issueText || "";
+    rec.onresult = function (ev) {
+      let said = "";
+      for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
+      state.issueText = (base ? base + " " : "") + said;
+      const el = document.querySelector("[data-issue-text]");
+      if (el) el.value = state.issueText;
+    };
+    rec.onend = function () { state.speech = null; render(); };
+    rec.onerror = function () { state.speech = null; render(); };
+    rec.start();
+    render();
+  }
+
+  document.body.addEventListener("click", function (ev) {
+    const t = ev.target.closest("button, [data-eq], [data-tab]");
+    if (!t) return;
+    if (t.hasAttribute("data-login")) { login(); return; }
+    if (t.id === "btnAccount") {
+      TrackCloud.login({ switchAccount: true }).then(afterLogin).catch(function (e) { toast(e.message || e); });
+      return;
+    }
+    if (t.hasAttribute("data-tab")) {
+      state.tab = t.getAttribute("data-tab");
+      state.eqId = "";
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-eq")) { state.eqId = t.getAttribute("data-eq"); render(); return; }
+    if (t.hasAttribute("data-back")) { state.eqId = ""; render(); return; }
+    if (t.hasAttribute("data-toggle")) {
+      const eq = eqById(state.eqId);
+      if (!eq) return;
+      const key = t.getAttribute("data-toggle");
+      eq.done[key] = !eq.done[key];
+      persist("已更新 " + eq.name);
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-goto-issue")) {
+      state.issueEq = t.getAttribute("data-goto-issue");
+      state.tab = "issue";
+      state.eqId = "";
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-camera")) {
+      const input = document.querySelector("[data-camera-input]");
+      if (input) input.click();
+      return;
+    }
+    if (t.hasAttribute("data-album")) {
+      const input = document.querySelector("[data-album-input]");
+      if (input) input.click();
+      return;
+    }
+    if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
+    if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
+    if (t.hasAttribute("data-del")) {
+      const id = t.getAttribute("data-del");
+      state.data.issueRecords = (state.data.issueRecords || []).filter(function (r) { return r.id !== id; });
+      persist("已刪除記錄");
+      render();
+    }
+  });
+
+  document.body.addEventListener("change", function (ev) {
+    const el = ev.target;
+    if (el.matches("[data-issue-eq]")) state.issueEq = el.value || "";
+    if (el.matches("[data-camera-input], [data-album-input]")) {
+      const files = Array.prototype.slice.call(el.files || []);
+      state.draftFiles = state.draftFiles.concat(files);
+      el.value = "";
+      render();
+    }
+  });
+
+  document.body.addEventListener("input", function (ev) {
+    if (ev.target.matches("[data-issue-text]")) state.issueText = ev.target.value || "";
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  }
+
+  renderLogin();
+})();
+</script>
+</body>
+</html>
