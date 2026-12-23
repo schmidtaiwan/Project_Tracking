@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=46">
-<link rel="icon" href="icon.svg?v=46" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=46" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=46">
+<link rel="manifest" href="manifest.webmanifest?v=47">
+<link rel="icon" href="icon.svg?v=47" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=47" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=47">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=46"></script>
-<script src="track_google_sync.js?v=46"></script>
-<script src="qrcode.js?v=46"></script>
+<script src="google_config.js?v=47"></script>
+<script src="track_google_sync.js?v=47"></script>
+<script src="qrcode.js?v=47"></script>
 <style>
   :root {
     --bg: #121214;
@@ -177,6 +177,8 @@
     border: 1px solid var(--line); background: #182028; color: #7ec8f0;
     display: inline-flex; align-items: center; justify-content: center;
   }
+  .report-section { margin-top: 12px; border-top: 1px solid var(--line); }
+  .report-section > summary { cursor: pointer; padding: 12px 0; color: #7ec8f0; }
   .report-equipment { border-bottom: 1px solid var(--line); padding: 10px 0; }
   .report-equipment summary { cursor: pointer; padding: 6px 0; }
   .progress-list-table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -405,7 +407,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 46;
+  const PAGE_BUILD = 47;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1336,9 +1338,9 @@
       '<div class="row"><button type="button" class="btn" data-report-export="md">匯出報告 Markdown</button><button type="button" class="btn" data-report-export="json">匯出完整資料 JSON</button></div>' +
       '<div class="eq-head"><strong>全專案</strong><strong>' + report.overallPercent + '%</strong></div><p>問題 ' + issueCountHtml(state.data.issueRecords) + '</p>';
     report.segments.forEach(function (seg) {
-      html += '<div class="progress-list-segment"><strong>' + esc(seg.name) + '</strong><strong>' + seg.percent + '%</strong></div>';
+      html += '<details class="report-section"><summary><strong>' + esc(seg.name) + ' · ' + seg.percent + '%</strong></summary>';
       seg.equipment.forEach(function (eq) {
-        html += '<details class="report-equipment" open><summary><strong>' + esc(eq.name) + ' · ' + eq.percent + '%</strong> · ' + eq.quantity + ' 台</summary><table class="progress-list-table"><thead><tr><th scope="col">工作項目</th><th scope="col">完成台數</th><th scope="col">完成率</th></tr></thead><tbody>';
+        html += '<details class="report-equipment"><summary><strong>' + esc(eq.name) + ' · ' + eq.percent + '%</strong> · ' + eq.quantity + ' 台</summary><table class="progress-list-table"><thead><tr><th scope="col">工作項目</th><th scope="col">完成台數</th><th scope="col">完成率</th></tr></thead><tbody>';
         eq.tasks.forEach(function (t) { html += '<tr><th scope="row">' + esc(t.name) + '</th><td>' + t.completedUnits + '/' + t.totalUnits + '</td><td>' + t.percent + '%</td></tr>'; });
         html += '</tbody></table>';
         if (eq.units.length) {
@@ -1348,9 +1350,10 @@
         }
         html += '</details>';
       });
+      html += '</details>';
     });
-    html += '<h3>問題記錄 ' + issueCountHtml(state.data.issueRecords) + '</h3>' + (report.issueRecords.map(function (r) { return reportRecordHtml(r, 'issue'); }).join('') || '<p class="muted">尚無問題記錄。</p>');
-    html += '<h3>進度記錄（' + report.progressRecords.length + '）</h3>' + (report.progressRecords.map(function (r) { return reportRecordHtml(r, 'progress'); }).join('') || '<p class="muted">尚無進度記錄。</p>');
+    html += '<details class="report-section"><summary><strong>問題記錄 ' + issueCountHtml(state.data.issueRecords) + '</strong></summary>' + (report.issueRecords.map(function (r) { return reportRecordHtml(r, 'issue'); }).join('') || '<p class="muted">尚無問題記錄。</p>') + '</details>';
+    html += '<details class="report-section"><summary><strong>進度記錄（' + report.progressRecords.length + '）</strong></summary>' + (report.progressRecords.map(function (r) { return reportRecordHtml(r, 'progress'); }).join('') || '<p class="muted">尚無進度記錄。</p>') + '</details>';
     return html + '</section></div>';
   }
 
