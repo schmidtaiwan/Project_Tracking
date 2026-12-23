@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=18">
-<link rel="icon" href="icon.svg?v=18" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=18" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=18">
+<link rel="manifest" href="manifest.webmanifest?v=19">
+<link rel="icon" href="icon.svg?v=19" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=19" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=19">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=18"></script>
-<script src="track_google_sync.js?v=18"></script>
-<script src="qrcode.js?v=18"></script>
+<script src="google_config.js?v=19"></script>
+<script src="track_google_sync.js?v=19"></script>
+<script src="qrcode.js?v=19"></script>
 <style>
   :root {
     --bg: #121214;
@@ -152,6 +152,14 @@
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
   .role-note { background: #2a2416; border-color: #5a4a22; }
   .role-note p { margin: 6px 0 0; }
+  .settings-btn {
+    width: 44px; height: 44px; padding: 0; border-radius: 10px; flex: none;
+    border: 1px solid var(--line); background: #182028; color: #7ec8f0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .settings-btn.on { background: #1d3a4c; border-color: #28a0e6; }
+  .settings-btn svg { display: block; }
+  .seg-settings { margin: -2px 0 8px; }
   .qr-icon-btn {
     width: 44px; height: 44px; padding: 3px; border-radius: 10px;
     border: 1px solid var(--line); background: #fff; flex: none;
@@ -311,7 +319,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 18;
+  const PAGE_BUILD = 19;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -366,6 +374,7 @@
     scanEq: "",
     showQrSheet: false,
     qrPopupEq: "",
+    settingsOpen: "",
     lineSyncNote: ""
   };
 
@@ -700,6 +709,38 @@
     return '<img alt="QR" data-qr="' + esc(eqId) + '" width="' + size + '" height="' + size + '">';
   }
 
+  function settingsBtnHtml(key) {
+    const on = state.settingsOpen === key;
+    return '<button type="button" class="settings-btn' + (on ? " on" : "") + '" data-settings="' + esc(key) + '" aria-label="設定" aria-expanded="' + (on ? "true" : "false") + '">' +
+      '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.1 12.9a7.4 7.4 0 0 0 .1-1 7.4 7.4 0 0 0-.1-1l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.3 7.3 0 0 0-1.7-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7.3 7.3 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.8 8.7a.5.5 0 0 0 .1.6l2 1.6a7.4 7.4 0 0 0-.1 1 7.4 7.4 0 0 0 .1 1l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3a.5.5 0 0 0 .6.2l2.4-1a7.3 7.3 0 0 0 1.7 1l.4 2.5a.5.5 0 0 0 .5.4h3.8a.5.5 0 0 0 .5-.4l.4-2.5a7.3 7.3 0 0 0 1.7-1l2.4 1a.5.5 0 0 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6l-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>';
+  }
+
+  function globalSettingsHtml() {
+    let html = '<section class="card"><strong>全部設備的工作項目</strong>' +
+      '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
+    globalTaskRows(state.data.equipment).forEach(function (t) {
+      html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
+        '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
+        '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
+    });
+    html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
+      esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
+    return html;
+  }
+
+  function eqSettingsHtml(eq) {
+    let html = '<section class="card"><strong>這台的工作項目</strong>' +
+      '<p class="muted">只改這一台。新增、改名或刪除不會影響其他設備。</p>';
+    tasksOf(eq).forEach(function (t) {
+      html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
+        '<button type="button" class="btn" data-eq-rename="' + esc(t.key) + '">改名</button>' +
+        '<button type="button" class="btn" data-eq-del="' + esc(t.key) + '">刪除</button></span></div>';
+    });
+    html += '<div class="task-edit"><input id="eqTaskName" data-eq-task-name placeholder="新增這台的項目" value="' +
+      esc(state.eqTaskName) + '"><button type="button" class="btn" data-eq-task-add>新增到這台</button></div></section>';
+    return html;
+  }
+
   function qrIconHtml(eqId) {
     return '<button type="button" class="qr-icon-btn" data-qr-open="' + esc(eqId) + '" aria-label="放大 QR CODE">' +
       qrImgHtml(eqId, 36) + "</button>";
@@ -1014,22 +1055,28 @@
     if (state.eqId && state.taskKey) return renderTaskDetail();
     if (state.eqId) return renderEqDetail();
     const ov = overall();
-    let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span></div>' +
+    let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span>' +
+      (canEditStructure() ? settingsBtnHtml("list") : "") + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
-      '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。可統一新增全部設備，也可點進單台新增或修改。</p>' +
+      '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。</p>' +
       (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
     html = roleNoteHtml() + html;
+    if (canEditStructure() && state.settingsOpen === "list") html += globalSettingsHtml();
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
         if (lastSeg) html += "</section>";
+        const segKey = "seg:" + eq.seg;
         html += '<section class="seg-group"><div class="seg-head"><div class="seg-title">' + esc(eq.seg) + "</div>" +
-          (canEditStructure() ? '<button type="button" class="btn" data-rename-seg="' + esc(eq.seg) + '">修改段別</button>' : "") +
+          (canEditStructure() ? settingsBtnHtml(segKey) : "") +
           "</div>";
+        if (canEditStructure() && state.settingsOpen === segKey) {
+          html += '<div class="seg-settings"><button type="button" class="btn" data-rename-seg="' + esc(eq.seg) + '">修改段別</button></div>';
+        }
         lastSeg = eq.seg;
       }
       const p = progressOf(eq);
@@ -1041,19 +1088,8 @@
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
-    html += '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>';
-    if (canEditStructure()) {
-      html += '<section class="card"><strong>全部設備的工作項目</strong>' +
-        '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
-      globalTaskRows(state.data.equipment).forEach(function (t) {
-        html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
-          '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
-          '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
-      });
-      html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
-        esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
-    }
-    app.innerHTML = html + installCardHtml() + qrPopupHtml();
+    app.innerHTML = html + installCardHtml() +
+      '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>' + qrPopupHtml();
     paintQrCodes();
   }
 
@@ -1064,6 +1100,7 @@
     const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + eqPct(eq) + '%</span>' +
+      (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + eqPct(eq) + '%"></div></div>' +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.length + "</p>";
@@ -1078,17 +1115,7 @@
       html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
         esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
-    if (canEditStructure()) {
-      html += '<section class="card"><strong>這台的工作項目</strong>' +
-        '<p class="muted">只改這一台。新增、改名或刪除不會影響其他設備。</p>';
-      tasksOf(eq).forEach(function (t) {
-        html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
-          '<button type="button" class="btn" data-eq-rename="' + esc(t.key) + '">改名</button>' +
-          '<button type="button" class="btn" data-eq-del="' + esc(t.key) + '">刪除</button></span></div>';
-      });
-      html += '<div class="task-edit"><input id="eqTaskName" data-eq-task-name placeholder="新增這台的項目" value="' +
-        esc(state.eqTaskName) + '"><button type="button" class="btn" data-eq-task-add>新增到這台</button></div></section>';
-    }
+    if (canEditStructure() && state.settingsOpen === "eq") html += eqSettingsHtml(eq);
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
@@ -1665,6 +1692,7 @@
       if (!next || next === oldName) return;
       if (eqs.some(function (eq) { return eq.seg === next; })) { toast("已有這個段別"); return; }
       eqs.forEach(function (eq) { if (eq.seg === oldName) eq.seg = next; });
+      if (state.settingsOpen === "seg:" + oldName) state.settingsOpen = "seg:" + next;
       persist("已修改段別");
       render();
       return;
@@ -1795,6 +1823,7 @@
       state.tab = t.getAttribute("data-tab");
       state.showQrSheet = false;
       state.qrPopupEq = "";
+      state.settingsOpen = "";
       state.eqId = isScanLocked() ? state.scanEq : "";
       state.taskKey = "";
       state.draftFiles = [];
@@ -1802,7 +1831,13 @@
       render();
       return;
     }
-    if (t.hasAttribute("data-show-qr")) { state.showQrSheet = true; state.tab = "progress"; render(); return; }
+    if (t.hasAttribute("data-settings")) {
+      const key = t.getAttribute("data-settings") || "";
+      state.settingsOpen = state.settingsOpen === key ? "" : key;
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-show-qr")) { state.showQrSheet = true; state.tab = "progress"; state.settingsOpen = ""; render(); return; }
     if (t.hasAttribute("data-back-qr")) { state.showQrSheet = false; render(); return; }
     if (t.hasAttribute("data-print-qr")) { window.print(); return; }
     if (t.hasAttribute("data-rename-seg") || t.hasAttribute("data-global-add") || t.hasAttribute("data-global-rename") ||
@@ -1815,6 +1850,7 @@
       if (isScanLocked() && t.getAttribute("data-eq") !== state.scanEq) return;
       state.eqId = t.getAttribute("data-eq");
       state.taskKey = "";
+      state.settingsOpen = "";
       render();
       return;
     }
@@ -1830,6 +1866,7 @@
       if (isScanLocked()) { state.eqId = state.scanEq; state.taskKey = ""; render(); return; }
       state.eqId = "";
       state.taskKey = "";
+      state.settingsOpen = "";
       render();
       return;
     }
