@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=31">
-<link rel="icon" href="icon.svg?v=31" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=31" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=31">
+<link rel="manifest" href="manifest.webmanifest?v=32">
+<link rel="icon" href="icon.svg?v=32" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=32" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=32">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=31"></script>
-<script src="track_google_sync.js?v=31"></script>
-<script src="qrcode.js?v=31"></script>
+<script src="google_config.js?v=32"></script>
+<script src="track_google_sync.js?v=32"></script>
+<script src="qrcode.js?v=32"></script>
 <style>
   :root {
     --bg: #121214;
@@ -115,6 +115,8 @@
   .eq-card { display: block; width: 100%; text-align: left; border: 0; margin-bottom: 8px; }
   .seg-group .eq-card:last-child { margin-bottom: 0; }
   .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .eq-label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .eq-pct { font-weight: 700; font-size: 15px; color: var(--ink); white-space: nowrap; }
   .eq-name {
     display: inline-block; font-weight: 700; font-size: 17px;
     color: #28a0e6; background: #182838; border-radius: 8px; padding: 2px 8px;
@@ -344,7 +346,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 31;
+  const PAGE_BUILD = 32;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1165,9 +1167,9 @@
     if (state.eqId) return renderEqDetail();
     const ov = overall();
     let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span>' +
-      '<span class="project-actions">' + (canEditStructure() ? settingsBtnHtml("list") : "") +
+      '<span class="project-actions">' +
       '<button type="button" class="settings-btn" data-show-qr title="產生設備 QR CODE" aria-label="產生設備 QR CODE">' +
-      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 3v3M12 9v3H3M12 15v6"/></svg></button></span></div>' +
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 3v3M12 9v3H3M12 15v6"/></svg></button>' + (canEditStructure() ? settingsBtnHtml("list") : "") + '</span></div>' +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
@@ -1188,8 +1190,8 @@
       }
       const p = progressOf(eq);
       const issueN = issuesForEq(eq).length;
-      html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-name">' +
-        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + eqPct(eq) + "%　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
+      html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label"><span class="eq-name">' +
+        esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span></span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
           return '<span class="pill' + (eq.done && eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
