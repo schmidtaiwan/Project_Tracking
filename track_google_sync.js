@@ -490,6 +490,78 @@
     });
   }
 
+  function loadLineProgressIssues() {
+    const root = sharedRootId();
+    if (!root) return Promise.reject(new Error("尚未設定共用雲端資料夾"));
+    return findChild(root, "VIVO R02", "application/vnd.google-apps.folder").then(function (folder) {
+      if (!folder) throw new Error("找不到專案管家的 VIVO R02 資料夾");
+      return findChild(folder.id, "VIVO R02_架線進度", "application/vnd.google-apps.spreadsheet");
+    }).then(function (sheet) {
+      if (!sheet) throw new Error("找不到 VIVO R02_架線進度");
+      return readValues(sheet.id, "_meta!A:B");
+    }).then(function (rows) {
+      const payload = metaToPayload(rows) || {};
+      return Array.isArray(payload.issueRecords) ? payload.issueRecords : [];
+    });
+  }
+
+  function copyDrivePhoto(fileId, folderId, name) {
+    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/copy?fields=id,name,webViewLink", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, parents: [folderId] })
+    }).then(function (res) { return readJson(res, "複製照片"); });
+  }
+
+  function importLineIssues(project, existingIds) {
+    const have = {};
+    (existingIds || []).forEach(function (id) { if (id) have[id] = true; });
+    return loadLineProgressIssues().then(function (records) {
+      const fresh = records.filter(function (r) { return r && r.id && !have["lp-" + r.id]; });
+      return ensurePhotosFolder(project).then(function (folderId) {
+        return fresh.reduce(function (chain, rec) {
+          return chain.then(function (out) {
+            const photos = Array.isArray(rec.photos) ? rec.photos : [];
+            return photos.reduce(function (photoChain, photo, index) {
+              return photoChain.then(function (copied) {
+                if (!photo || !photo.id) return copied;
+                const name = "line_" + String(rec.id).replace(/[^\w.-]+/g, "_").slice(0, 40) + "_" + (index + 1) + ".jpg";
+                return copyDrivePhoto(photo.id, folderId, name).then(function (file) {
+                  copied.push({
+                    id: file.id,
+                    name: file.name || name,
+                    webViewLink: file.webViewLink || ("https://drive.google.com/file/d/" + file.id + "/view"),
+                    sourceId: photo.id
+                  });
+                  return copied;
+                }).catch(function () {
+                  copied.push({
+                    id: photo.id,
+                    name: photo.name || name,
+                    webViewLink: photo.webViewLink || ("https://drive.google.com/file/d/" + photo.id + "/view"),
+                    sourceId: photo.id
+                  });
+                  return copied;
+                });
+              });
+            }, Promise.resolve([])).then(function (copiedPhotos) {
+              out.push({
+                id: rec.id,
+                at: rec.at || "",
+                eqKey: rec.eqKey || "",
+                eqLabel: rec.eqLabel || "",
+                text: rec.text || "",
+                photos: copiedPhotos,
+                by: rec.by || ""
+              });
+              return out;
+            });
+          });
+        }, Promise.resolve([]));
+      });
+    });
+  }
+
   global.TrackCloud = {
     state: state,
     login: login,
@@ -500,6 +572,7 @@
     loadProject: loadProject,
     saveProject: saveProject,
     uploadPhoto: uploadPhoto,
-    downloadPhotoBlob: downloadPhotoBlob
+    downloadPhotoBlob: downloadPhotoBlob,
+    importLineIssues: importLineIssues
   };
 })(window);

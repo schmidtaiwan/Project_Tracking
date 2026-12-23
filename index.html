@@ -6,34 +6,37 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
-<meta name="theme-color" content="#16324a">
-<link rel="manifest" href="manifest.webmanifest?v=7">
-<link rel="icon" href="icon-192.png?v=7" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=7">
+<meta name="theme-color" content="#f3ecdf">
+<link rel="manifest" href="manifest.webmanifest?v=8">
+<link rel="icon" href="icon-192.png?v=8" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=8">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=7"></script>
-<script src="track_google_sync.js?v=7"></script>
-<script src="qrcode.js?v=7"></script>
+<script src="google_config.js?v=8"></script>
+<script src="track_google_sync.js?v=8"></script>
+<script src="qrcode.js?v=8"></script>
 <style>
   :root {
-    --bg: #eef1f4;
-    --card: #fff;
-    --ink: #1c2430;
-    --muted: #5c6775;
-    --line: #d8dee6;
-    --navy: #16324a;
-    --run: #1d6fa5;
-    --done: #1e7a46;
-    --idle: #66707c;
-    --high: #c0392b;
-    --shadow: 0 1px 2px rgba(20,32,48,.06), 0 8px 24px rgba(20,32,48,.05);
+    --bg: #f3ecdf;
+    --desk: #e4d9c6;
+    --card: #fffdf8;
+    --ink: #221b14;
+    --muted: #4e463c;
+    --line: #e3d6c2;
+    --navy: #221b14;
+    --run: #c2410c;
+    --seal-ink: #fff7f2;
+    --done: #146048;
+    --idle: #4e463c;
+    --high: #8a3b12;
+    --warn-bg: #f8e6d4;
+    --shadow: 0 10px 30px rgba(60, 40, 20, 0.08);
     --safe-b: env(safe-area-inset-bottom, 0px);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
   body {
-    background: var(--bg);
+    background: var(--desk);
     color: var(--ink);
     font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
     font-size: 16px;
@@ -42,36 +45,39 @@
   button, select, textarea, input { font: inherit; }
   header.top {
     position: sticky; top: 0; z-index: 20;
-    background: var(--navy); color: #fff;
+    background: rgba(243, 236, 223, 0.94); color: var(--ink);
+    backdrop-filter: blur(10px);
     padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+    border-bottom: 1px solid var(--line);
   }
   header.top h1 { margin: 0; font-size: 20px; font-weight: 700; }
   .top-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-  .top-sub { margin: 6px 0 0; color: #d5e2ee; font-size: 13px; }
+  .top-sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
   .icon-btn {
-    border: 0; background: rgba(255,255,255,.12); color: #fff;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
     min-width: 44px; min-height: 44px; border-radius: 12px; padding: 0 10px;
   }
   main { padding: 12px 12px calc(84px + var(--safe-b)); }
   .card {
-    background: var(--card); border-radius: 16px; padding: 14px;
+    background: var(--card); border-radius: 18px; padding: 14px;
+    border: 1px solid var(--line);
     box-shadow: var(--shadow); margin-bottom: 12px;
   }
   .muted { color: var(--muted); font-size: 13px; line-height: 1.45; }
   .login-gate { margin: 24px 4px; }
   .login-gate h2 { margin: 0 0 8px; font-size: 22px; }
   .btn, .btn-save, .btn-photo, .btn-del {
-    border: 1px solid var(--line); background: #fff; color: var(--ink);
-    border-radius: 12px; min-height: 48px; padding: 10px 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 16px; min-height: 48px; padding: 10px 14px;
   }
   .btn-cloud, .btn-save {
-    width: 100%; border: 0; background: var(--run); color: #fff; font-weight: 700;
+    width: 100%; border: 0; background: var(--run); color: var(--seal-ink); font-weight: 700;
   }
   .btn-save { margin-top: 8px; }
-  .progress-wrap { height: 10px; background: #e4ebf1; border-radius: 99px; overflow: hidden; }
+  .progress-wrap { height: 10px; background: #efe6d6; border-radius: 99px; overflow: hidden; }
   .progress-bar { height: 100%; background: var(--done); width: 0; }
   .stat-row { display: flex; gap: 8px; margin-top: 10px; }
-  .stat { flex: 1; background: #f5f8fb; border-radius: 12px; padding: 10px; }
+  .stat { flex: 1; background: #efe6d6; border-radius: 12px; padding: 10px; }
   .stat b { display: block; font-size: 20px; }
   .seg-title { margin: 16px 4px 8px; font-size: 14px; color: var(--muted); font-weight: 700; }
   .eq-card { display: block; width: 100%; text-align: left; border: 0; }
@@ -80,23 +86,23 @@
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .pill {
     border-radius: 999px; padding: 4px 8px; font-size: 12px;
-    background: #eef2f5; color: var(--idle);
+    background: #efe6d6; color: var(--idle);
   }
-  .pill.on { background: #e5f6ec; color: var(--done); }
+  .pill.on { background: #e5f4ee; color: var(--done); }
   .task-btn {
     width: 100%; display: flex; justify-content: space-between; align-items: center;
     min-height: 56px; margin-bottom: 8px; border-radius: 14px;
-    border: 1px solid var(--line); background: #fff; padding: 0 14px;
+    border: 1px solid var(--line); background: var(--card); padding: 0 14px;
   }
-  .task-btn.on { background: #e5f6ec; border-color: #b7e0c5; color: var(--done); font-weight: 700; }
+  .task-btn.on { background: #e5f4ee; border-color: #b7d8c8; color: var(--done); font-weight: 700; }
   .issue-form label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 13px; }
   .issue-form select, .issue-form textarea {
-    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff;
+    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--card);
   }
   .issue-form textarea { min-height: 110px; resize: vertical; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .btn-photo { background: #e3f0f9; border-color: #c5dced; }
-  .btn-photo.is-listening { background: #b42318; color: #fff; border-color: #b42318; }
+  .btn-photo { background: var(--warn-bg); border-color: #e3c4a8; color: var(--high); }
+  .btn-photo.is-listening { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
   .photo-input { display: none !important; }
   .issue-card { border-top: 1px solid var(--line); padding: 12px 0; }
   .issue-card:first-child { border-top: 0; }
@@ -105,16 +111,16 @@
   .text { white-space: pre-wrap; line-height: 1.45; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .thumbs img, .thumbs a {
-    width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #eef2f5;
+    width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #efe6d6;
     display: block;
   }
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
-  .role-note { background: #fff7e8; border-color: #f0d7a8; }
+  .role-note { background: var(--warn-bg); border-color: #e3c4a8; }
   .role-note p { margin: 6px 0 0; }
   .qr-box { text-align: center; }
-  .qr-box img { width: 180px; height: 180px; background: #fff; }
+  .qr-box img { width: 180px; height: 180px; background: var(--card); }
   .qr-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .qr-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
+  .qr-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
   .qr-card img { width: 140px; height: 140px; }
   .qr-card strong { display: block; margin-bottom: 8px; }
   @media print {
@@ -126,32 +132,33 @@
   nav.tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     display: grid; grid-template-columns: 1fr 1fr 1fr;
-    background: #fff; border-top: 1px solid var(--line);
+    background: rgba(243, 236, 223, 0.96); border-top: 1px solid var(--line);
     padding: 6px 8px calc(6px + var(--safe-b));
   }
   nav.tabs button {
     border: 0; background: transparent; min-height: 52px; border-radius: 12px; color: var(--muted);
   }
-  nav.tabs button.on { background: #e8f2f8; color: var(--navy); font-weight: 700; }
+  nav.tabs button.on { background: var(--ink); color: #fffaf2; font-weight: 700; }
   .toast {
     position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
-    background: #16324a; color: #fff; padding: 10px 14px; border-radius: 12px;
+    background: var(--ink); color: #fffaf2; padding: 10px 14px; border-radius: 14px;
     display: none; z-index: 40; max-width: calc(100% - 24px);
   }
   .toast.show { display: block; }
   .hidden { display: none !important; }
   .back { margin-bottom: 8px; }
-  .page-ver { margin: 4px 0 0; color: #d5e2ee; font-size: 12px; }
+  .page-ver { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 700; }
   .login-gate .page-ver { color: var(--muted); margin-top: 12px; }
   .update-mask {
     position: fixed; inset: 0; z-index: 90;
     display: flex; align-items: center; justify-content: center;
-    padding: 24px; background: rgba(22, 50, 74, 0.55);
+    padding: 24px; background: rgba(34, 27, 20, 0.55);
   }
   .update-mask[hidden] { display: none !important; }
   .update-card {
     width: min(420px, 100%); padding: 22px 20px; border-radius: 18px;
-    background: #fff; text-align: center; box-shadow: var(--shadow);
+    background: var(--card); text-align: center; box-shadow: var(--shadow);
+    border: 1px solid var(--line);
   }
   .update-card h2 { margin: 0 0 10px; font-size: 22px; }
   .update-card p { margin: 0 0 10px; line-height: 1.5; }
@@ -159,25 +166,25 @@
   .account-btn {
     display: inline-flex; align-items: center; justify-content: center;
     width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
-    background: rgba(255,255,255,.12); overflow: hidden;
+    background: var(--card); border: 1px solid var(--line); overflow: hidden;
   }
   .account-btn[hidden] { display: none !important; }
   .account-avatar {
     display: block; width: 40px; height: 40px; border-radius: 50%;
-    object-fit: cover; background: #333;
+    object-fit: cover; background: #efe6d6;
   }
   .account-avatar[hidden], .account-avatar-fallback[hidden] { display: none !important; }
   .account-avatar-fallback {
     display: inline-flex; align-items: center; justify-content: center;
     width: 40px; height: 40px; border-radius: 50%;
-    background: #4285f4; color: #fff; font-size: 16px; font-weight: 700;
+    background: var(--run); color: var(--seal-ink); font-size: 16px; font-weight: 700;
   }
   .install-card .row { margin-top: 10px; }
   .install-app {
     position: fixed; left: 12px; right: 12px; z-index: 50;
     bottom: calc(16px + var(--safe-b));
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    background: #16324a; color: #fff; border-radius: 16px;
+    background: var(--ink); color: #fffaf2; border-radius: 16px;
     padding: 12px; box-shadow: var(--shadow);
   }
   .install-app[hidden] { display: none !important; }
@@ -188,11 +195,11 @@
   .install-app button {
     min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px;
   }
-  .install-app [data-install-app] { background: #fff; color: #16324a; font-weight: 700; }
-  .install-app [data-install-dismiss] { background: transparent; color: #c5d4e0; }
+  .install-app [data-install-app] { background: #fffaf2; color: var(--ink); font-weight: 700; }
+  .install-app [data-install-dismiss] { background: transparent; color: #efe6d6; }
   .login-gate .btn-install {
     width: 100%; margin-top: 8px; border: 1px solid var(--line);
-    background: #fff; color: var(--navy); font-weight: 700;
+    background: var(--card); color: var(--ink); font-weight: 700;
   }
 </style>
 </head>
@@ -233,7 +240,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 7;
+  const PAGE_BUILD = 8;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -918,6 +925,7 @@
       (scanEq ? esc(scanEq.name) + " 問題記錄" : "問題記錄") +
       (list.length ? "（" + list.length + "）" : "") + "</strong>" +
       (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
+      '<button type="button" class="btn" data-sync-line>從專案管家同步</button>' +
       (scanEq ? '<button type="button" class="btn-save" data-goto-issue="' + esc(scanEq.id) + '">新增問題記錄</button>' : "") +
       "</section>";
     hydrateThumbs();
@@ -943,6 +951,65 @@
     });
   }
 
+  function mapLineEquipment(label) {
+    const text = String(label || "");
+    if (!text || text === "不指定設備" || text === "未指定設備") return null;
+    const rules = [
+      ["送板", "board-loader"],
+      ["ICT", "ict"],
+      ["分板", "depanel"],
+      ["工作桌", "workbench"],
+      ["右升降", "lift-r"],
+      ["鎖螺絲", "screw-m"],
+      ["左升降", "lift-l"],
+      ["上料", "loader"],
+      ["HIPOT", "hipot"],
+      ["Hi pot", "hipot"],
+      ["highball", "hipot"],
+      ["老化", "burnin"],
+      ["載具", "carrier-sep"],
+      ["SFR", "sfr"],
+      ["光學", "optical"],
+      ["Audio", "audio"],
+      ["音頻", "audio"],
+      ["RF", "rf"],
+      ["轉接", "adapter"],
+      ["韌體", "fw"],
+      ["下料", "unloader"],
+      ["氣密", "leak"]
+    ];
+    const upper = text.toUpperCase();
+    const hit = rules.find(function (rule) { return upper.indexOf(rule[0].toUpperCase()) >= 0; });
+    return hit ? eqById(hit[1]) : null;
+  }
+
+  function syncLineIssues() {
+    if (!window.TrackCloud || !TrackCloud.importLineIssues || !state.data) return Promise.resolve(0);
+    renderLoading("正在同步專案管家的問題記錄與照片…");
+    const ids = (state.data.issueRecords || []).map(function (r) { return r.id; });
+    return TrackCloud.importLineIssues(state.project, ids).then(function (incoming) {
+      const added = [];
+      (incoming || []).forEach(function (rec) {
+        const id = "lp-" + rec.id;
+        if ((state.data.issueRecords || []).some(function (r) { return r.id === id; })) return;
+        const eq = mapLineEquipment(rec.eqLabel);
+        added.push({
+          id: id,
+          at: rec.at || "",
+          eqKey: eq ? eq.id : "",
+          eqLabel: eq ? eqLabel(eq) : (rec.eqLabel || "不指定設備"),
+          text: rec.text || "",
+          photos: rec.photos || [],
+          by: rec.by || "專案管家",
+          source: "line-progress"
+        });
+      });
+      if (!added.length) return 0;
+      state.data.issueRecords = (state.data.issueRecords || []).concat(added);
+      return persist("已從專案管家同步 " + added.length + " 筆問題記錄").then(function () { return added.length; });
+    });
+  }
+
   function afterLogin() {
     state.loggedIn = true;
     state.loading = true;
@@ -960,6 +1027,10 @@
     }).catch(function (e) {
       state.data = mergePayload(local || seedPayload());
       toast("雲端載入失敗，先使用本機資料：" + (e.message || e));
+    }).then(function () {
+      return syncLineIssues().catch(function (e) {
+        toast("專案管家同步失敗：" + (e.message || e));
+      });
     }).then(function () {
       state.loading = false;
       applyScanLanding();
@@ -1188,6 +1259,16 @@
       return;
     }
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
+    if (t.hasAttribute("data-sync-line")) {
+      syncLineIssues().then(function (n) {
+        if (!n) toast("專案管家沒有新的問題記錄");
+        render();
+      }).catch(function (e) {
+        toast("專案管家同步失敗：" + (e.message || e));
+        render();
+      });
+      return;
+    }
     if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
     if (t.hasAttribute("data-progress-save")) {
       if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看"); return; }
