@@ -6,34 +6,35 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
-<meta name="theme-color" content="#f3ecdf">
-<link rel="manifest" href="manifest.webmanifest?v=11">
-<link rel="icon" href="icon.svg?v=11" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=11" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=11">
+<meta name="theme-color" content="#121214">
+<link rel="manifest" href="manifest.webmanifest?v=12">
+<link rel="icon" href="icon.svg?v=12" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=12" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=12">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=11"></script>
-<script src="track_google_sync.js?v=11"></script>
-<script src="qrcode.js?v=11"></script>
+<script src="google_config.js?v=12"></script>
+<script src="track_google_sync.js?v=12"></script>
+<script src="qrcode.js?v=12"></script>
 <style>
   :root {
-    --bg: #f3ecdf;
-    --desk: #e4d9c6;
-    --card: #fffdf8;
-    --ink: #221b14;
-    --muted: #4e463c;
-    --line: #e3d6c2;
-    --navy: #221b14;
-    --run: #c2410c;
-    --seal-ink: #fff7f2;
-    --done: #146048;
-    --idle: #4e463c;
-    --high: #8a3b12;
-    --warn-bg: #f8e6d4;
-    --shadow: 0 10px 30px rgba(60, 40, 20, 0.08);
+    --bg: #121214;
+    --desk: #0c0e12;
+    --card: #1c1c20;
+    --ink: #e6e8ec;
+    --muted: #aaaeb6;
+    --line: #464a52;
+    --navy: #e6e8ec;
+    --run: #28a0e6;
+    --seal-ink: #ffffff;
+    --done: #5ad282;
+    --idle: #aaaeb6;
+    --high: #ff6e6e;
+    --warn-bg: #2a1818;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     --safe-b: env(safe-area-inset-bottom, 0px);
     --phone: 430px;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
@@ -44,12 +45,12 @@
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
   }
-  button, select, textarea, input { font: inherit; }
+  button, select, textarea, input { font: inherit; color: inherit; }
   header.top {
     position: sticky; top: 0; z-index: 20;
     width: min(var(--phone), 100%);
     margin: 0 auto;
-    background: rgba(243, 236, 223, 0.94); color: var(--ink);
+    background: rgba(18, 18, 20, 0.96); color: var(--ink);
     backdrop-filter: blur(10px);
     padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
     border-bottom: 1px solid var(--line);
@@ -82,34 +83,42 @@
     width: 100%; border: 0; background: var(--run); color: var(--seal-ink); font-weight: 700;
   }
   .btn-save { margin-top: 8px; }
-  .progress-wrap { height: 10px; background: #efe6d6; border-radius: 99px; overflow: hidden; }
+  .progress-wrap { height: 10px; background: #303036; border-radius: 99px; overflow: hidden; }
   .progress-bar { height: 100%; background: var(--done); width: 0; }
   .stat-row { display: flex; gap: 8px; margin-top: 10px; }
-  .stat { flex: 1; background: #efe6d6; border-radius: 12px; padding: 10px; }
+  .stat { flex: 1; background: #24242a; border-radius: 12px; padding: 10px; }
   .stat b { display: block; font-size: 20px; }
-  .seg-title { margin: 16px 4px 8px; font-size: 14px; color: var(--muted); font-weight: 700; }
+  .seg-title {
+    margin: 16px 0 8px; padding: 8px 12px; border-radius: 10px;
+    font-size: 14px; font-weight: 700;
+    background: #182028; color: #7ec8f0; border: 1px solid #2a4a5a;
+  }
   .eq-card { display: block; width: 100%; text-align: left; border: 0; }
   .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .eq-name { font-weight: 700; font-size: 17px; }
+  .eq-name {
+    display: inline-block; font-weight: 700; font-size: 17px;
+    color: #28a0e6; background: #182838; border-radius: 8px; padding: 2px 8px;
+  }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .pill {
     border-radius: 999px; padding: 4px 8px; font-size: 12px;
-    background: #efe6d6; color: var(--idle);
+    background: #24242a; color: #e6e8ec; border: 1px solid #464a52;
   }
-  .pill.on { background: #e5f4ee; color: var(--done); }
+  .pill.on { background: #1a2a20; color: var(--done); border-color: #2a5a3c; }
   .task-btn {
     width: 100%; display: flex; justify-content: space-between; align-items: center;
     min-height: 56px; margin-bottom: 8px; border-radius: 14px;
     border: 1px solid var(--line); background: var(--card); padding: 0 14px;
   }
-  .task-btn.on { background: #e5f4ee; border-color: #b7d8c8; color: var(--done); font-weight: 700; }
+  .task-btn.on { background: #1a2a20; border-color: #2a5a3c; color: var(--done); font-weight: 700; }
   .issue-form label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 13px; }
   .issue-form select, .issue-form textarea {
-    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--card);
+    width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    background: #28282e; color: var(--ink);
   }
   .issue-form textarea { min-height: 110px; resize: vertical; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .btn-photo { background: var(--warn-bg); border-color: #e3c4a8; color: var(--high); }
+  .btn-photo { background: #182028; border-color: #2a4a5a; color: #7ec8f0; }
   .btn-photo.is-listening { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
   .photo-input { display: none !important; }
   .issue-card { border-top: 1px solid var(--line); padding: 12px 0; }
@@ -119,17 +128,17 @@
   .text { white-space: pre-wrap; line-height: 1.45; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .thumbs img, .thumbs a {
-    width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #efe6d6;
+    width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #24242a;
     display: block;
   }
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
-  .role-note { background: var(--warn-bg); border-color: #e3c4a8; }
+  .role-note { background: #2a2416; border-color: #5a4a22; }
   .role-note p { margin: 6px 0 0; }
   .qr-box { text-align: center; }
-  .qr-box img { width: 180px; height: 180px; background: var(--card); }
+  .qr-box img { width: 180px; height: 180px; background: #fff; }
   .qr-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .qr-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
-  .qr-card img { width: 140px; height: 140px; }
+  .qr-card img { width: 140px; height: 140px; background: #fff; }
   .qr-card strong { display: block; margin-bottom: 8px; }
   @media print {
     header, nav.tabs, .install-app, .no-print { display: none !important; }
@@ -142,16 +151,17 @@
     width: min(var(--phone), 100%);
     transform: translateX(-50%);
     display: grid; grid-template-columns: 1fr 1fr 1fr;
-    background: rgba(243, 236, 223, 0.96); border-top: 1px solid var(--line);
+    background: rgba(18, 18, 20, 0.96); border-top: 1px solid var(--line);
     padding: 6px 8px calc(6px + var(--safe-b));
   }
   nav.tabs button {
     border: 0; background: transparent; min-height: 52px; border-radius: 12px; color: var(--muted);
   }
-  nav.tabs button.on { background: var(--ink); color: #fffaf2; font-weight: 700; }
+  nav.tabs button.on { background: var(--run); color: #121214; font-weight: 700; }
   .toast {
     position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
-    background: var(--ink); color: #fffaf2; padding: 10px 14px; border-radius: 14px;
+    background: #24242a; color: var(--ink); padding: 10px 14px; border-radius: 14px;
+    border: 1px solid var(--line);
     display: none; z-index: 40; max-width: min(406px, calc(100% - 24px));
   }
   .toast.show { display: block; }
@@ -162,7 +172,7 @@
   .update-mask {
     position: fixed; inset: 0; z-index: 90;
     display: flex; align-items: center; justify-content: center;
-    padding: 24px; background: rgba(34, 27, 20, 0.55);
+    padding: 24px; background: rgba(0, 0, 0, 0.62);
   }
   .update-mask[hidden] { display: none !important; }
   .update-card {
@@ -181,7 +191,7 @@
   .account-btn[hidden] { display: none !important; }
   .account-avatar {
     display: block; width: 40px; height: 40px; border-radius: 50%;
-    object-fit: cover; background: #efe6d6;
+    object-fit: cover; background: #24242a;
   }
   .account-avatar[hidden], .account-avatar-fallback[hidden] { display: none !important; }
   .account-avatar-fallback {
@@ -196,7 +206,7 @@
     transform: translateX(-50%);
     bottom: calc(16px + var(--safe-b));
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    background: var(--ink); color: #fffaf2; border-radius: 16px;
+    background: #24242a; color: var(--ink); border-radius: 16px;
     padding: 12px; box-shadow: var(--shadow);
   }
   .install-app[hidden] { display: none !important; }
@@ -207,8 +217,8 @@
   .install-app button {
     min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px;
   }
-  .install-app [data-install-app] { background: #fffaf2; color: var(--ink); font-weight: 700; }
-  .install-app [data-install-dismiss] { background: transparent; color: #efe6d6; }
+  .install-app [data-install-app] { background: var(--run); color: #fff; font-weight: 700; }
+  .install-app [data-install-dismiss] { background: transparent; color: var(--muted); }
   .login-gate .btn-install {
     width: 100%; margin-top: 8px; border: 1px solid var(--line);
     background: var(--card); color: var(--ink); font-weight: 700;
@@ -262,7 +272,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 11;
+  const PAGE_BUILD = 12;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
