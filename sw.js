@@ -1,5 +1,9 @@
 const CACHE = "project-tracking-v1";
 
+function isVersionFile(url) {
+  return /\/version\.json$/i.test(url.pathname);
+}
+
 self.addEventListener("install", function (event) {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE));
@@ -20,6 +24,10 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (isVersionFile(url)) {
+    event.respondWith(fetch(req, { cache: "no-store" }));
+    return;
+  }
   const accept = req.headers.get("accept") || "";
   const isDoc = req.mode === "navigate" || accept.indexOf("text/html") >= 0;
   if (isDoc) {

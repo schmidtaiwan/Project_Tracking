@@ -11,8 +11,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js"></script>
-<script src="track_google_sync.js"></script>
+<script src="google_config.js?v=1"></script>
+<script src="track_google_sync.js?v=1"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -125,6 +125,21 @@
   .toast.show { display: block; }
   .hidden { display: none !important; }
   .back { margin-bottom: 8px; }
+  .page-ver { margin: 4px 0 0; color: #d5e2ee; font-size: 12px; }
+  .login-gate .page-ver { color: var(--muted); margin-top: 12px; }
+  .update-mask {
+    position: fixed; inset: 0; z-index: 90;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(22, 50, 74, 0.55);
+  }
+  .update-mask[hidden] { display: none !important; }
+  .update-card {
+    width: min(420px, 100%); padding: 22px 20px; border-radius: 18px;
+    background: #fff; text-align: center; box-shadow: var(--shadow);
+  }
+  .update-card h2 { margin: 0 0 10px; font-size: 22px; }
+  .update-card p { margin: 0 0 10px; line-height: 1.5; }
+  .update-card .page-ver { color: var(--muted); margin-bottom: 16px; }
 </style>
 </head>
 <body>
@@ -132,6 +147,7 @@
   <div class="top-row">
     <div>
       <h1>專案追蹤</h1>
+      <p class="page-ver" id="pageVer">版次 —</p>
       <p class="top-sub" id="topSub">請先登入 Google</p>
     </div>
     <button type="button" class="icon-btn" id="btnAccount" hidden>帳號</button>
@@ -144,8 +160,19 @@
   <button type="button" data-tab="list">問題</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="update-mask" class="update-mask" hidden>
+  <div class="update-card" role="alertdialog" aria-labelledby="update-title" aria-describedby="update-text">
+    <h2 id="update-title">有更新版本</h2>
+    <p id="update-text">網上已有新版，請重新整理後再登入。</p>
+    <p id="update-ver" class="page-ver"></p>
+    <button type="button" class="btn-save" id="update-reload">重新整理</button>
+  </div>
+</div>
 <script>
 (function () {
+  // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
+  const PAGE_BUILD = 1;
+  const PAGE_DATE = "2026-12-23";
   const TASKS = [
     { key: "mech", name: "機構調校" },
     { key: "motion", name: "動作測試" },
@@ -322,11 +349,64 @@
     });
   }
 
+  function versionText() {
+    return "版次 " + PAGE_BUILD + " (" + PAGE_DATE + ")";
+  }
+
+  function showVersion() {
+    const el = document.getElementById("pageVer");
+    if (el) el.textContent = versionText();
+  }
+
+  let updateShown = false;
+  let updateTimer = 0;
+
+  function showUpdatePrompt(remote) {
+    if (updateShown) return;
+    updateShown = true;
+    const remoteBuild = Number(remote && remote.build) || 0;
+    const remoteDate = String((remote && remote.date) || "").trim();
+    const ver = document.getElementById("update-ver");
+    const mask = document.getElementById("update-mask");
+    if (ver) {
+      ver.textContent = "目前 " + PAGE_BUILD + " → 線上 " + remoteBuild +
+        (remoteDate ? " (" + remoteDate + ")" : "");
+    }
+    if (mask) mask.hidden = false;
+    const loginBtn = document.querySelector("[data-login]");
+    if (loginBtn) loginBtn.disabled = true;
+  }
+
+  function checkForUpdate() {
+    return fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (res) {
+      if (!res.ok) return false;
+      return res.json();
+    }).then(function (data) {
+      const remote = Number(data && data.build) || 0;
+      if (remote > PAGE_BUILD) {
+        showUpdatePrompt(data);
+        return true;
+      }
+      return false;
+    }).catch(function () { return false; });
+  }
+
+  function watchUpdates() {
+    checkForUpdate();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") checkForUpdate();
+    });
+    window.addEventListener("focus", function () { checkForUpdate(); });
+    clearInterval(updateTimer);
+    updateTimer = setInterval(checkForUpdate, 60000);
+  }
+
   function renderLogin(msg) {
     renderTop();
     app.innerHTML = '<div class="card login-gate"><h2>登入後繼續</h2>' +
       '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
-      '<button type="button" class="btn-cloud" data-login>登入 Google</button></div>';
+      '<button type="button" class="btn-cloud" data-login' + (updateShown ? " disabled" : "") + '>登入 Google</button>' +
+      '<p class="page-ver">' + esc(versionText()) + "</p></div>";
   }
 
   function renderLoading(msg) {
@@ -557,7 +637,17 @@
   document.body.addEventListener("click", function (ev) {
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
-    if (t.hasAttribute("data-login")) { login(); return; }
+    if (t.id === "update-reload") {
+      const url = new URL(location.href);
+      url.searchParams.set("_v", String(Date.now()));
+      location.replace(url.toString());
+      return;
+    }
+    if (t.hasAttribute("data-login")) {
+      if (updateShown) return;
+      login();
+      return;
+    }
     if (t.id === "btnAccount") {
       TrackCloud.login({ switchAccount: true }).then(afterLogin).catch(function (e) { toast(e.message || e); });
       return;
@@ -625,6 +715,8 @@
     navigator.serviceWorker.register("./sw.js").catch(function () {});
   }
 
+  showVersion();
+  watchUpdates();
   renderLogin();
 })();
 </script>

@@ -3,7 +3,9 @@
 手機網頁：追蹤 R02 各設備的機構調校、動作測試、ATS測試、產品測試，並上傳問題記錄與照片。
 
 - Repo：https://github.com/schmidtaiwan/Project_Tracking
+- 線上：https://schmidtaiwan.github.io/Project_Tracking/
 - 登入與雲端儲存方式對齊 [line-progress](https://github.com/schmidtaiwan/line-progress)：Google 登入、共用雲端硬碟、Google 試算表。
+- 頁首顯示「版次 N (日期)」。線上有較新 `version.json` 時會跳出更新通知。
 
 ## 本機開啟
 
