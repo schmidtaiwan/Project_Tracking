@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=37">
-<link rel="icon" href="icon.svg?v=37" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=37" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=37">
+<link rel="manifest" href="manifest.webmanifest?v=38">
+<link rel="icon" href="icon.svg?v=38" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=38" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=38">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=37"></script>
-<script src="track_google_sync.js?v=37"></script>
-<script src="qrcode.js?v=37"></script>
+<script src="google_config.js?v=38"></script>
+<script src="track_google_sync.js?v=38"></script>
+<script src="qrcode.js?v=38"></script>
 <style>
   :root {
     --bg: #121214;
@@ -56,6 +56,9 @@
     border-bottom: 1px solid var(--line);
   }
   header.top h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  #projectInfoLayer { display: contents; }
+  .project-info-trigger { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
+  .project-info-card p { overflow-wrap: anywhere; }
   .account-summary { display: flex; flex-direction: column; align-items: flex-end; max-width: 60%; text-align: right; }
   .account-summary #pageVer { font-size: 9px; line-height: 1.25; font-weight: 400; white-space: nowrap; margin-top: 4px; }
   .account-summary .drive-quota { font-size: 10px; margin-top: 3px; }
@@ -358,7 +361,7 @@
 <header class="top">
   <div class="top-row">
     <div>
-      <h1>專案追蹤</h1>
+      <h1><button type="button" class="project-info-trigger" data-project-info aria-haspopup="dialog" title="查看專案與雲端容量資訊">專案追蹤</button></h1>
       <p class="top-sub" id="topSub" hidden>請先登入 Google</p>
     </div>
     <div class="account-summary">
@@ -367,11 +370,12 @@
       <span id="accountAvatarFallback" class="account-avatar-fallback" aria-hidden="true">G</span>
     </button>
       <p class="page-ver" id="pageVer">版次 —</p>
-      <p class="drive-quota" id="driveQuota" hidden aria-live="polite"></p>
     </div>
   </div>
 </header>
 <main id="app"></main>
+<p id="driveQuota" hidden></p>
+<div id="projectInfoLayer"></div>
 <nav class="tabs hidden" id="tabs">
   <button type="button" data-tab="progress" class="on">進度</button>
   <button type="button" data-nav-back title="返回上一層" aria-label="返回上一層">返回</button>
@@ -394,7 +398,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 37;
+  const PAGE_BUILD = 38;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -428,6 +432,7 @@
 
   const state = {
     loggedIn: false,
+    projectInfoOpen: false,
     loading: false,
     tab: "progress",
     project: { id: "vivo-r02", name: "VIVO R02" },
@@ -1079,7 +1084,8 @@
 
   function renderTop() {
     const quota = document.getElementById("driveQuota");
-    quota.hidden = !state.loggedIn;
+    quota.hidden = true;
+    renderProjectInfo();
     document.body.classList.toggle("login-view", !state.loggedIn);
     if (!state.loggedIn) {
       topSub.textContent = "請先登入 Google";
@@ -1100,13 +1106,26 @@
     });
   }
 
+  function renderProjectInfo() {
+    const layer = document.getElementById('projectInfoLayer');
+    if (!layer) return;
+    if (!state.projectInfoOpen) { layer.innerHTML = ''; return; }
+    const quota = document.getElementById('driveQuota');
+    layer.innerHTML = '<div class="settings-pop" data-project-info-close><section class="settings-pop-card project-info-card" role="dialog" aria-modal="true" aria-labelledby="projectInfoTitle">' +
+      '<div class="eq-head"><strong id="projectInfoTitle">專案追蹤資訊</strong><button type="button" class="btn" data-project-info-close>關閉</button></div>' +
+      '<p>' + esc(versionText()) + '</p>' +
+      (state.loggedIn ? '<p>專案：' + esc(state.project.name || 'VIVO R02') + '</p><p>登入帳號：' + esc(currentEmail()) + '</p><p>同步狀態：' + (state.saving ? '同步中' : '待命') + '</p>' +
+        '<p>' + esc(quota.textContent || '雲端容量：讀取中…') + '</p><p class="muted">容量為此登入帳號的 Google 儲存空間，包含雲端硬碟、Gmail 與 Google 相簿。</p>' : '<p>尚未登入 Google</p>') +
+      '</section></div>';
+  }
+
   function versionText() {
     return "版次 " + PAGE_BUILD + " (" + PAGE_DATE + ")";
   }
 
   function showVersion() {
     const el = document.getElementById("pageVer");
-    if (el) el.textContent = versionText();
+    if (el) el.textContent = "版次" + PAGE_BUILD;
   }
 
   let updateShown = false;
@@ -1588,6 +1607,7 @@
     mediaGeneration++;
     state.iconUploading = "";
     state.issueEditorId = "";
+    state.projectInfoOpen = false;
     equipmentIconUrls.forEach(function (url) { URL.revokeObjectURL(url); });
     equipmentIconUrls.clear(); equipmentIconPending.clear(); equipmentIconQueue = [];
     if (equipmentIconTimer) clearTimeout(equipmentIconTimer);
@@ -1701,8 +1721,9 @@
       const el = document.getElementById('driveQuota');
       el.textContent = '雲端容量：已用 ' + formatStorage(q.usageBytes) + (q.limitBytes === null ? '（無容量上限）' : '／共 ' + formatStorage(q.limitBytes) + ' · 剩餘 ' + formatStorage(Math.max(0, q.limitBytes - q.usageBytes)));
       el.title = currentEmail() + ' 的 Google 儲存空間（含雲端硬碟、Gmail 與 Google 相簿）';
+      renderProjectInfo();
     }).catch(function () {
-      if (generation === mediaGeneration && state.loggedIn) document.getElementById('driveQuota').textContent = '雲端容量：暫時無法讀取';
+      if (generation === mediaGeneration && state.loggedIn) { document.getElementById('driveQuota').textContent = '雲端容量：暫時無法讀取'; renderProjectInfo(); }
     });
   }
 
@@ -2171,6 +2192,7 @@
   }
 
   function navigateBack() {
+    if (state.projectInfoOpen) { state.projectInfoOpen = false; renderProjectInfo(); return; }
     if (state.issueEditorId) { state.issueEditorId = ""; render(); return; }
     if (state.settingsOpen || state.qrPopupEq) {
       state.settingsOpen = ''; state.qrPopupEq = ''; render(); return;
@@ -2194,6 +2216,10 @@
   }
 
   document.body.addEventListener("click", function (ev) {
+    const infoClose = ev.target.closest('[data-project-info-close]');
+    if (infoClose && (ev.target === infoClose || infoClose.tagName === 'BUTTON')) {
+      state.projectInfoOpen = false; renderProjectInfo(); return;
+    }
     const issueClose = ev.target.closest('[data-issue-editor-close]');
     if (issueClose && (ev.target === issueClose || issueClose.tagName === 'BUTTON')) {
       state.issueEditorId = ''; render(); return;
@@ -2212,6 +2238,7 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute('data-project-info')) { state.projectInfoOpen = true; renderProjectInfo(); return; }
     if (t.hasAttribute('data-issue-open')) {
       const rec = editableIssue(t.getAttribute('data-issue-open'));
       if (!rec) return;
