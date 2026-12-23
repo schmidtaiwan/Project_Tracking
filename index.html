@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=28">
-<link rel="icon" href="icon.svg?v=28" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=28" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=28">
+<link rel="manifest" href="manifest.webmanifest?v=29">
+<link rel="icon" href="icon.svg?v=29" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=29" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=29">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=28"></script>
-<script src="track_google_sync.js?v=28"></script>
-<script src="qrcode.js?v=28"></script>
+<script src="google_config.js?v=29"></script>
+<script src="track_google_sync.js?v=29"></script>
+<script src="qrcode.js?v=29"></script>
 <style>
   :root {
     --bg: #121214;
@@ -212,7 +212,7 @@
     position: fixed; left: 50%; right: auto; bottom: 0; z-index: 30;
     width: min(var(--phone), 100%);
     transform: translateX(-50%);
-    display: grid; grid-template-columns: 1fr 1fr .5fr .5fr;
+    display: grid; grid-template-columns: 1fr 2fr 1fr;
     background: rgba(18, 18, 20, 0.96); border-top: 1px solid var(--line);
     padding: 6px 8px calc(6px + var(--safe-b));
   }
@@ -324,7 +324,6 @@
   <button type="button" data-tab="progress" class="on">進度</button>
   <button type="button" data-nav-back title="返回上一層" aria-label="返回上一層">返回</button>
   <button type="button" data-tab="issue">記錄</button>
-  <button type="button" data-tab="list">問題</button>
 </nav>
 <div class="install-app" id="installApp" hidden>
   <span id="installHint">安裝到手機，之後可從主畫面直接開啟</span>
@@ -343,7 +342,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 28;
+  const PAGE_BUILD = 29;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1003,7 +1002,7 @@
     document.body.classList.add("has-tabs");
     showInstallBar();
     Array.prototype.forEach.call(tabs.querySelectorAll("button"), function (btn) {
-      btn.classList.toggle("on", btn.getAttribute("data-tab") === state.tab);
+      btn.classList.toggle("on", btn.getAttribute("data-tab") === (state.tab === "list" ? "issue" : state.tab));
     });
   }
 
@@ -1339,10 +1338,11 @@
       return '<option value="' + esc(eq.id) + '"' + (eq.id === state.issueEq ? " selected" : "") + ">" + esc(eqLabel(eq)) + "</option>";
     }).join("");
     const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
-    const today = taiwanNow().slice(0, 10);
-    const todayList = (state.data.issueRecords || []).filter(function (r) {
-      return (!state.issueEq || r.eqKey === state.issueEq) && taiwanDateOf(r.at) === today;
-    }).slice().reverse();
+    const history = (state.data.issueRecords || []).filter(function (r) {
+      return !isScanLocked() || r.eqKey === state.scanEq;
+    }).slice().sort(function (a, b) {
+      return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0);
+    });
     app.innerHTML = roleNoteHtml() + '<form class="card issue-form" data-issue-form>' +
       "<h2 style=\"margin:0 0 8px\">新增問題記錄</h2>" +
       '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq' + (isScanLocked() ? " disabled" : "") + ">" +
@@ -1359,24 +1359,9 @@
       '<span class="muted">' + esc(fileNote) + "</span></div>" +
       '<p class="muted">送出當下自動記錄台灣時間。</p>' +
       '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
-      '<section class="card"><strong>今日記錄</strong>' +
-      (todayList.map(issueHtml).join("") || '<p class="muted">今天還沒有記錄。</p>') + "</section>";
-    hydrateThumbs();
-    hydrateAudio();
-  }
-
-  function renderIssueList() {
-    const list = (state.data.issueRecords || []).filter(function (r) {
-      return !isScanLocked() || r.eqKey === state.scanEq;
-    }).slice().reverse();
-    const scanEq = isScanLocked() ? (eqById(state.scanEq) || seedEqById(state.scanEq)) : null;
-    app.innerHTML = roleNoteHtml() + '<section class="card"><strong>' +
-      (scanEq ? esc(scanEq.name) + " 問題記錄" : "問題記錄") +
-      (list.length ? "（" + list.length + "）" : "") + "</strong>" +
-      (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + "</p>" : "") +
-      (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
-      (scanEq ? '<button type="button" class="btn-save" data-goto-issue="' + esc(scanEq.id) + '">新增問題記錄</button>' : "") +
-      "</section>";
+      '<section class="card"><strong>歷史問題（全部 ' + history.length + ' 筆）</strong>' +
+      (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + '</p>' : '') +
+      (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>';
     hydrateThumbs();
     hydrateAudio();
   }
@@ -1385,8 +1370,7 @@
     renderTop();
     if (!state.loggedIn) return renderLogin();
     if (!state.data) return renderLoading();
-    if (state.tab === "issue") return renderIssueForm();
-    if (state.tab === "list") return renderIssueList();
+    if (state.tab === "issue" || state.tab === "list") return renderIssueForm();
     return renderProgress();
   }
 
