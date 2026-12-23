@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=41">
-<link rel="icon" href="icon.svg?v=41" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=41" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=41">
+<link rel="manifest" href="manifest.webmanifest?v=42">
+<link rel="icon" href="icon.svg?v=42" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=42" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=42">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=41"></script>
-<script src="track_google_sync.js?v=41"></script>
-<script src="qrcode.js?v=41"></script>
+<script src="google_config.js?v=42"></script>
+<script src="track_google_sync.js?v=42"></script>
+<script src="qrcode.js?v=42"></script>
 <style>
   :root {
     --bg: #121214;
@@ -399,7 +399,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 41;
+  const PAGE_BUILD = 42;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -464,7 +464,6 @@
     iconUploading: "",
     listScroll: 0,
     expandedUnits: {},
-    lineSyncNote: ""
   };
 
   let deferredInstall = null;
@@ -1290,7 +1289,6 @@
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>問題 ' + issueCountHtml(state.data.issueRecords) + '</b><span class="muted">已處理／未處理</span></div></div>' +
       '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。</p>' +
-      (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
     html = roleNoteHtml() + html;
     let lastSeg = "";
@@ -1536,7 +1534,6 @@
       '<p class="muted">送出當下自動記錄台灣時間。</p>' +
       '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
       '<section class="card"><strong>歷史問題 ' + issueCountHtml(history) + '（全部 ' + history.length + ' 筆）</strong>' +
-      (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + '</p>' : '') +
       (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>' + issueEditorHtml();
     hydrateThumbs();
     hydrateAudio();
@@ -1734,100 +1731,6 @@
     });
   }
 
-  function mapLineEquipment(label) {
-    const text = String(label || "");
-    if (!text || text === "不指定設備" || text === "未指定設備") return null;
-    const rules = [
-      ["送板", "board-loader"],
-      ["ICT", "ict"],
-      ["分板", "depanel"],
-      ["工作桌", "workbench"],
-      ["右升降", "lift-r"],
-      ["鎖螺絲", "screw-m"],
-      ["左升降", "lift-l"],
-      ["上料", "loader"],
-      ["HIPOT", "hipot"],
-      ["Hi pot", "hipot"],
-      ["highball", "hipot"],
-      ["老化", "burnin"],
-      ["載具", "carrier-sep"],
-      ["SFR", "sfr"],
-      ["光學", "optical"],
-      ["Audio", "audio"],
-      ["音頻", "audio"],
-      ["RF", "rf"],
-      ["轉接", "adapter"],
-      ["韌體", "fw"],
-      ["下料", "unloader"],
-      ["氣密", "leak"]
-    ];
-    const upper = text.toUpperCase();
-    const hit = rules.find(function (rule) { return upper.indexOf(rule[0].toUpperCase()) >= 0; });
-    return hit ? eqById(hit[1]) : null;
-  }
-
-  function syncLineIssues() {
-    if (!window.TrackCloud || !TrackCloud.importLineIssues || !state.data) return Promise.resolve(0);
-    renderLoading("正在同步專案管家的問題記錄與照片…");
-    return TrackCloud.importLineIssues(state.project, state.data.issueRecords || []).then(function (incoming) {
-      let added = 0;
-      const list = state.data.issueRecords || [];
-      (incoming || []).forEach(function (rec) {
-        if (!rec) return;
-        const rawId = String(rec.id || "");
-        const id = rawId.indexOf("lp-") === 0 ? rawId : ("lp-" + rawId);
-        const eq = mapLineEquipment(rec.eqLabel);
-        const next = {
-          id: id,
-          at: rec.at || "",
-          eqKey: (rec.eqKey && eqById(rec.eqKey)) ? rec.eqKey : (eq ? eq.id : ""),
-          eqLabel: eq ? eqLabel(eq) : (rec.eqLabel || "不指定設備"),
-          text: rec.text || "",
-          photos: rec.photos || [],
-          by: rec.by || "專案管家",
-          source: "line-progress"
-        };
-        const idx = list.findIndex(function (r) { return r && r.id === id; });
-        if (idx < 0) {
-          list.push(next);
-          added += 1;
-          return;
-        }
-        if (!(list[idx].photos || []).length && (next.photos || []).length) list[idx].photos = next.photos;
-        if (!list[idx].text && next.text) list[idx].text = next.text;
-      });
-      state.data.issueRecords = list;
-      const total = (incoming || []).length;
-      state.lineSyncNote = total ? ("已讀到專案管家 " + total + " 筆問題記錄") : "專案管家目前沒有問題記錄";
-      const saveRecords = added ? persist("已從專案管家複製 " + total + " 筆問題記錄") : Promise.resolve();
-      return saveRecords.then(function () {
-        if (!TrackCloud.copyLineIssuePhotos) return total;
-        const targets = (state.data.issueRecords || []).filter(function (r) { return r && String(r.id || "").indexOf("lp-") === 0; });
-        if (!targets.length) return total;
-        renderLoading("正在複製問題照片…");
-        return TrackCloud.copyLineIssuePhotos(state.project, targets).then(function (copied) {
-          const byId = {};
-          (copied || []).forEach(function (r) { if (r && r.id) byId[r.id] = r; });
-          let photoChanged = false;
-          state.data.issueRecords = (state.data.issueRecords || []).map(function (r) {
-            if (!r || !byId[r.id]) return r;
-            if (JSON.stringify(r.photos || []) !== JSON.stringify(byId[r.id].photos || [])) photoChanged = true;
-            return Object.assign({}, r, { photos: byId[r.id].photos || [] });
-          });
-          const photoCount = (state.data.issueRecords || []).reduce(function (n, r) {
-            return n + (((r && r.source) === "line-progress" && r.photos) ? r.photos.length : 0);
-          }, 0);
-          state.lineSyncNote = "已複製專案管家 " + total + " 筆問題記錄、" + photoCount + " 張照片";
-          if (!photoChanged && !added) return total;
-          return persist(state.lineSyncNote).then(function () { return total; });
-        }).catch(function (e) {
-          state.lineSyncNote = "問題記錄已複製，照片尚未完成：" + (e.message || e);
-          return total;
-        });
-      });
-    });
-  }
-
   function afterLogin() {
     resetEquipmentIcons();
     document.getElementById("driveQuota").textContent = "雲端容量：讀取中…";
@@ -1848,11 +1751,6 @@
     }).catch(function (e) {
       state.data = mergePayload(local || seedPayload());
       toast("雲端載入失敗，先使用本機資料：" + (e.message || e));
-    }).then(function () {
-      return syncLineIssues().catch(function (e) {
-        state.lineSyncNote = "專案管家同步失敗：" + (e.message || e);
-        toast(state.lineSyncNote);
-      });
     }).then(function () {
       state.loading = false;
       applyScanLanding();
