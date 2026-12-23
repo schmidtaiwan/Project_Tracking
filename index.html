@@ -7,13 +7,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#16324a">
-<link rel="manifest" href="manifest.webmanifest?v=5">
-<link rel="icon" href="icon-192.png?v=5" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=5">
+<link rel="manifest" href="manifest.webmanifest?v=7">
+<link rel="icon" href="icon-192.png?v=7" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=7">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=5"></script>
-<script src="track_google_sync.js?v=5"></script>
+<script src="google_config.js?v=7"></script>
+<script src="track_google_sync.js?v=7"></script>
+<script src="qrcode.js?v=7"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -108,6 +109,20 @@
     display: block;
   }
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
+  .role-note { background: #fff7e8; border-color: #f0d7a8; }
+  .role-note p { margin: 6px 0 0; }
+  .qr-box { text-align: center; }
+  .qr-box img { width: 180px; height: 180px; background: #fff; }
+  .qr-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .qr-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
+  .qr-card img { width: 140px; height: 140px; }
+  .qr-card strong { display: block; margin-bottom: 8px; }
+  @media print {
+    header, nav.tabs, .install-app, .no-print { display: none !important; }
+    body { background: #fff; }
+    main { padding: 0; }
+    .qr-sheet { grid-template-columns: 1fr 1fr 1fr; }
+  }
   nav.tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     display: grid; grid-template-columns: 1fr 1fr 1fr;
@@ -218,8 +233,10 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 5;
+  const PAGE_BUILD = 7;
   const PAGE_DATE = "2026-12-23";
+  const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
+  const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
   const TASKS = [
     { key: "mech", name: "機構調校" },
     { key: "motion", name: "動作測試" },
@@ -261,7 +278,9 @@
     progressText: "",
     draftFiles: [],
     speech: null,
-    saving: false
+    saving: false,
+    scanEq: "",
+    showQrSheet: false
   };
 
   let deferredInstall = null;
@@ -390,12 +409,119 @@
     return { n: n, total: total, pct: total ? Math.round(n * 100 / total) : 0 };
   }
 
+  function currentEmail() {
+    return String((window.TrackCloud && TrackCloud.accountEmail && TrackCloud.accountEmail()) || "").trim().toLowerCase();
+  }
+
+  function isIssueOnly() {
+    return currentEmail() === ISSUE_ONLY_EMAIL;
+  }
+
+  function seedEqById(id) {
+    return R02_EQUIPMENT.find(function (eq) { return eq.id === id; }) || null;
+  }
+
+  function readScanEq() {
+    try {
+      const id = String(new URLSearchParams(location.search).get("eq") || "").trim();
+      return seedEqById(id) ? id : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function isScanLocked() {
+    return !!state.scanEq;
+  }
+
+  function isProgressViewOnly() {
+    return isIssueOnly() || isScanLocked();
+  }
+
+  function scanNoteHtml() {
+    if (!isScanLocked()) return "";
+    const eq = seedEqById(state.scanEq);
+    return '<section class="card role-note"><strong>已掃描 ' + esc(eq ? eq.name : state.scanEq) + '</strong>' +
+      '<p class="muted">登入後只顯示這台設備。可看問題記錄，進度只能查看。</p></section>';
+  }
+
+  function roleNoteHtml() {
+    let html = scanNoteHtml();
+    if (!isIssueOnly()) return html;
+    return html + '<section class="card role-note"><strong>此帳號只能新增問題記錄與查看</strong>' +
+      '<p class="muted">不能刪除任何資料，也不能改事項狀態或新增進度記錄。</p></section>';
+  }
+
+  function eqScanUrl(eqId) {
+    const local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+    const base = local
+      ? (location.origin + location.pathname.replace(/index\.html$/i, ""))
+      : LIVE_APP_URL;
+    return base.replace(/\/?$/, "/") + "?eq=" + encodeURIComponent(eqId);
+  }
+
+  function qrImgHtml(eqId, size) {
+    return '<img alt="QR" data-qr="' + esc(eqId) + '" width="' + size + '" height="' + size + '">';
+  }
+
+  function paintQrCodes() {
+    if (typeof qrcode !== "function") return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-qr]"), function (img) {
+      const id = img.getAttribute("data-qr");
+      if (!id) return;
+      try {
+        const qr = qrcode(0, "M");
+        qr.addData(eqScanUrl(id));
+        qr.make();
+        img.src = qr.createDataURL(6, 8);
+      } catch (e) {}
+    });
+  }
+
+  function applyScanLanding() {
+    state.scanEq = readScanEq();
+    if (!state.scanEq) return;
+    state.showQrSheet = false;
+    state.eqId = state.scanEq;
+    state.issueEq = state.scanEq;
+    state.taskKey = "";
+    state.tab = "list";
+  }
+
+  function delIssueBtn(rec) {
+    if (isIssueOnly()) return "";
+    return '<button type="button" class="btn-del" data-del="' + esc(rec.id) + '">刪除</button>';
+  }
+
+  function delProgressBtn(rec) {
+    if (isIssueOnly()) return "";
+    return '<button type="button" class="btn-del" data-del-progress="' + esc(rec.id) + '">刪除</button>';
+  }
+
+  function mergeIssueOnlySave(cloud, local) {
+    const base = mergePayload(cloud || seedPayload());
+    const seen = {};
+    (base.issueRecords || []).forEach(function (r) { if (r && r.id) seen[r.id] = true; });
+    ((local && local.issueRecords) || []).forEach(function (r) {
+      if (!r || !r.id || seen[r.id]) return;
+      base.issueRecords.push(r);
+      seen[r.id] = true;
+    });
+    return base;
+  }
+
   function persist(msg) {
     saveLocal();
     if (!window.TrackCloud || !state.loggedIn) return Promise.resolve();
     state.saving = true;
     renderTop();
-    return TrackCloud.saveProject(state.project, state.data).then(function (saved) {
+    const write = isIssueOnly()
+      ? TrackCloud.loadProject(state.project).then(function (cloud) {
+          state.data = mergeIssueOnlySave(cloud, state.data);
+          return TrackCloud.saveProject(state.project, state.data);
+        })
+      : TrackCloud.saveProject(state.project, state.data);
+    return write.then(function (saved) {
       state.data.savedAt = saved.savedAt;
       saveLocal();
       if (msg) toast(msg);
@@ -575,7 +701,10 @@
 
   function renderLogin(msg) {
     renderTop();
+    const scanEq = seedEqById(readScanEq());
+    const scanHint = scanEq ? ("已掃描 " + scanEq.name + "。登入後會直接進入這台設備的問題記錄，進度只能查看。") : "";
     app.innerHTML = '<div class="card login-gate"><h2>登入後繼續</h2>' +
+      (scanHint ? '<p class="muted">' + esc(scanHint) + "</p>" : "") +
       '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
       '<button type="button" class="btn-cloud" data-login' + (updateShown ? " disabled" : "") + '>登入 Google</button>' +
       (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : "") +
@@ -588,7 +717,29 @@
     app.innerHTML = '<div class="card login-gate"><h2>載入資料中</h2><p class="muted">' + esc(msg || "正在讀取雲端專案…") + "</p></div>";
   }
 
+  function renderQrSheet() {
+    let html = '<button type="button" class="btn back no-print" data-back-qr>回設備清單</button>' +
+      '<section class="card no-print"><strong>設備 QR CODE</strong>' +
+      '<p class="muted">每台設備一組。人員掃描後登入，會直接進入該設備的問題記錄，並且只能查看這台的進度。</p>' +
+      '<button type="button" class="btn-save" data-print-qr>列印全部</button></section>' +
+      '<div class="qr-sheet">';
+    (state.data.equipment || []).forEach(function (eq) {
+      html += '<article class="qr-card"><strong>' + esc(eq.name) + "</strong>" +
+        qrImgHtml(eq.id, 140) +
+        '<p class="muted">' + esc(eq.seg) + "</p></article>";
+    });
+    html += "</div>";
+    app.innerHTML = html;
+    paintQrCodes();
+  }
+
   function renderProgress() {
+    if (state.showQrSheet && !isScanLocked()) return renderQrSheet();
+    if (isScanLocked()) {
+      state.eqId = state.scanEq;
+      if (state.taskKey) return renderTaskDetail();
+      return renderEqDetail();
+    }
     if (state.eqId && state.taskKey) return renderTaskDetail();
     if (state.eqId) return renderEqDetail();
     const ov = overall();
@@ -597,7 +748,9 @@
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
-      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p></section>';
+      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p>' +
+      '<button type="button" class="btn-save" data-show-qr style="margin-top:10px">產生設備 QR CODE</button></section>';
+    html = roleNoteHtml() + html;
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
@@ -618,9 +771,14 @@
     const eq = eqById(state.eqId);
     if (!eq) { state.eqId = ""; return renderProgress(); }
     const p = progressOf(eq);
-    let html = '<button type="button" class="btn back" data-back>回設備清單</button>' +
+    let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + p.n + "/" + p.total + "</span></div>" +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p></section>";
+    if (!isScanLocked()) {
+      html += '<section class="card qr-box"><strong>此設備 QR CODE</strong>' +
+        qrImgHtml(eq.id, 180) +
+        '<p class="muted">掃描後登入，會直接進入這台的問題記錄。</p></section>';
+    }
     TASKS.forEach(function (t) {
       const on = !!eq.done[t.key];
       const n = todayProgressCount(eq.id, t.key);
@@ -633,6 +791,7 @@
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
     app.innerHTML = html;
     hydrateThumbs();
+    paintQrCodes();
   }
 
   function renderTaskDetail() {
@@ -644,27 +803,32 @@
     const today = todayKey();
     const all = progressRecordsFor(eq.id, task.key).slice().reverse();
     const todayList = all.filter(function (r) { return String(r.at || "").slice(0, 10) === today; });
-    let html = '<button type="button" class="btn back" data-back-eq>回' + esc(eq.name) + "</button>" +
+    let html = roleNoteHtml() + '<button type="button" class="btn back" data-back-eq>回' + esc(eq.name) + "</button>" +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + " · " + esc(task.name) + '</strong><span>' +
       (on ? "完成" : "未完成") + "</span></div>" +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p>" +
-      '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-toggle="' + esc(task.key) + '"><span>事項狀態</span><span>' +
-      (on ? "完成" : "未完成") + "</span></button></section>" +
-      '<form class="card issue-form" data-progress-form>' +
-      "<h2 style=\"margin:0 0 8px\">今日進度記錄</h2>" +
-      '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
-      esc(state.progressText) + "</textarea>" +
-      '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-      (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進進度說明") + "</span></div>" +
-      "<label>照片</label><div class=\"row\">" +
-      '<button type="button" class="btn-photo" data-camera>拍照</button>' +
-      '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
-      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
-      '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
-      '<span class="muted">' + esc(fileNote) + "</span></div>" +
-      '<p class="muted">送出當下自動記錄台灣時間。</p>' +
-      '<button type="button" class="btn-save" data-progress-save>新增進度記錄</button></form>' +
-      '<section class="card"><strong>今日記錄</strong>' +
+      (isProgressViewOnly()
+        ? '<p class="muted">事項狀態：' + (on ? "完成" : "未完成") + "</p>"
+        : '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-toggle="' + esc(task.key) + '"><span>事項狀態</span><span>' +
+          (on ? "完成" : "未完成") + "</span></button>") +
+      "</section>";
+    if (!isProgressViewOnly()) {
+      html += '<form class="card issue-form" data-progress-form>' +
+        "<h2 style=\"margin:0 0 8px\">今日進度記錄</h2>" +
+        '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
+        esc(state.progressText) + "</textarea>" +
+        '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
+        (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進進度說明") + "</span></div>" +
+        "<label>照片</label><div class=\"row\">" +
+        '<button type="button" class="btn-photo" data-camera>拍照</button>' +
+        '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
+        '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
+        '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
+        '<span class="muted">' + esc(fileNote) + "</span></div>" +
+        '<p class="muted">送出當下自動記錄台灣時間。</p>' +
+        '<button type="button" class="btn-save" data-progress-save>新增進度記錄</button></form>';
+    }
+    html += '<section class="card"><strong>今日記錄</strong>' +
       (todayList.map(progressHtml).join("") || '<p class="muted">今天還沒有進度記錄。</p>') + "</section>";
     if (all.length > todayList.length) {
       html += '<section class="card"><strong>先前記錄</strong>' +
@@ -691,7 +855,7 @@
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
       (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
-      '<button type="button" class="btn-del" data-del="' + esc(rec.id) + '">刪除</button></article>';
+      delIssueBtn(rec) + "</article>";
   }
 
   function progressHtml(rec) {
@@ -710,11 +874,14 @@
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
       (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
-      '<button type="button" class="btn-del" data-del-progress="' + esc(rec.id) + '">刪除</button></article>';
+      delProgressBtn(rec) + "</article>";
   }
 
   function renderIssueForm() {
-    const opts = (state.data.equipment || []).map(function (eq) {
+    if (isScanLocked()) state.issueEq = state.scanEq;
+    const opts = (state.data.equipment || []).filter(function (eq) {
+      return !isScanLocked() || eq.id === state.scanEq;
+    }).map(function (eq) {
       return '<option value="' + esc(eq.id) + '"' + (eq.id === state.issueEq ? " selected" : "") + ">" + esc(eqLabel(eq)) + "</option>";
     }).join("");
     const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
@@ -722,9 +889,10 @@
     const todayList = (state.data.issueRecords || []).filter(function (r) {
       return (!state.issueEq || r.eqKey === state.issueEq) && String(r.at || "").slice(0, 10) === today;
     }).slice().reverse();
-    app.innerHTML = '<form class="card issue-form" data-issue-form>' +
+    app.innerHTML = roleNoteHtml() + '<form class="card issue-form" data-issue-form>' +
       "<h2 style=\"margin:0 0 8px\">新增問題記錄</h2>" +
-      '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq><option value="">不指定設備</option>' + opts + "</select>" +
+      '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq' + (isScanLocked() ? " disabled" : "") + ">" +
+      (isScanLocked() ? "" : '<option value="">不指定設備</option>') + opts + "</select>" +
       '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
       '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
       (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進問題點") + "</span></div>" +
@@ -742,9 +910,16 @@
   }
 
   function renderIssueList() {
-    const list = (state.data.issueRecords || []).slice().reverse();
-    app.innerHTML = '<section class="card"><strong>問題記錄 ' + (list.length ? "（" + list.length + "）" : "") + "</strong>" +
-      (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') + "</section>";
+    const list = (state.data.issueRecords || []).filter(function (r) {
+      return !isScanLocked() || r.eqKey === state.scanEq;
+    }).slice().reverse();
+    const scanEq = isScanLocked() ? (eqById(state.scanEq) || seedEqById(state.scanEq)) : null;
+    app.innerHTML = roleNoteHtml() + '<section class="card"><strong>' +
+      (scanEq ? esc(scanEq.name) + " 問題記錄" : "問題記錄") +
+      (list.length ? "（" + list.length + "）" : "") + "</strong>" +
+      (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
+      (scanEq ? '<button type="button" class="btn-save" data-goto-issue="' + esc(scanEq.id) + '">新增問題記錄</button>' : "") +
+      "</section>";
     hydrateThumbs();
   }
 
@@ -781,12 +956,13 @@
     }).then(function (cloud) {
       state.data = mergePayload(cloud || local || seedPayload());
       saveLocal();
-      if (!cloud) return persist();
+      if (!cloud && !isIssueOnly()) return persist();
     }).catch(function (e) {
       state.data = mergePayload(local || seedPayload());
       toast("雲端載入失敗，先使用本機資料：" + (e.message || e));
     }).then(function () {
       state.loading = false;
+      applyScanLanding();
       render();
     });
   }
@@ -951,13 +1127,24 @@
     }
     if (t.hasAttribute("data-tab")) {
       state.tab = t.getAttribute("data-tab");
-      state.eqId = "";
+      state.showQrSheet = false;
+      state.eqId = isScanLocked() ? state.scanEq : "";
       state.taskKey = "";
       state.draftFiles = [];
+      if (isScanLocked()) state.issueEq = state.scanEq;
       render();
       return;
     }
-    if (t.hasAttribute("data-eq")) { state.eqId = t.getAttribute("data-eq"); state.taskKey = ""; render(); return; }
+    if (t.hasAttribute("data-show-qr")) { state.showQrSheet = true; state.tab = "progress"; render(); return; }
+    if (t.hasAttribute("data-back-qr")) { state.showQrSheet = false; render(); return; }
+    if (t.hasAttribute("data-print-qr")) { window.print(); return; }
+    if (t.hasAttribute("data-eq")) {
+      if (isScanLocked() && t.getAttribute("data-eq") !== state.scanEq) return;
+      state.eqId = t.getAttribute("data-eq");
+      state.taskKey = "";
+      render();
+      return;
+    }
     if (t.hasAttribute("data-task")) {
       state.taskKey = t.getAttribute("data-task");
       state.progressText = "";
@@ -966,8 +1153,15 @@
       return;
     }
     if (t.hasAttribute("data-back-eq")) { state.taskKey = ""; state.draftFiles = []; render(); return; }
-    if (t.hasAttribute("data-back")) { state.eqId = ""; state.taskKey = ""; render(); return; }
+    if (t.hasAttribute("data-back")) {
+      if (isScanLocked()) { state.eqId = state.scanEq; state.taskKey = ""; render(); return; }
+      state.eqId = "";
+      state.taskKey = "";
+      render();
+      return;
+    }
     if (t.hasAttribute("data-toggle")) {
+      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能查看，不能改事項狀態"); return; }
       const eq = eqById(state.eqId);
       if (!eq) return;
       const key = t.getAttribute("data-toggle");
@@ -977,9 +1171,9 @@
       return;
     }
     if (t.hasAttribute("data-goto-issue")) {
-      state.issueEq = t.getAttribute("data-goto-issue");
+      state.issueEq = isScanLocked() ? state.scanEq : t.getAttribute("data-goto-issue");
       state.tab = "issue";
-      state.eqId = "";
+      state.eqId = isScanLocked() ? state.scanEq : "";
       render();
       return;
     }
@@ -995,8 +1189,13 @@
     }
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
     if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
-    if (t.hasAttribute("data-progress-save")) { addProgress(); return; }
+    if (t.hasAttribute("data-progress-save")) {
+      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看"); return; }
+      addProgress();
+      return;
+    }
     if (t.hasAttribute("data-del")) {
+      if (isIssueOnly()) { toast("此帳號不能刪除資料"); return; }
       const id = t.getAttribute("data-del");
       state.data.issueRecords = (state.data.issueRecords || []).filter(function (r) { return r.id !== id; });
       persist("已刪除記錄");
@@ -1004,6 +1203,7 @@
       return;
     }
     if (t.hasAttribute("data-del-progress")) {
+      if (isIssueOnly()) { toast("此帳號不能刪除資料"); return; }
       const id = t.getAttribute("data-del-progress");
       state.data.progressRecords = (state.data.progressRecords || []).filter(function (r) { return r.id !== id; });
       persist("已刪除進度記錄");
@@ -1013,7 +1213,7 @@
 
   document.body.addEventListener("change", function (ev) {
     const el = ev.target;
-    if (el.matches("[data-issue-eq]")) state.issueEq = el.value || "";
+    if (el.matches("[data-issue-eq]")) state.issueEq = isScanLocked() ? state.scanEq : (el.value || "");
     if (el.matches("[data-camera-input], [data-album-input]")) {
       const files = Array.prototype.slice.call(el.files || []);
       state.draftFiles = state.draftFiles.concat(files);
@@ -1044,6 +1244,7 @@
     toast("已安裝到手機");
   });
 
+  state.scanEq = readScanEq();
   showVersion();
   watchUpdates();
   showInstallBar();
