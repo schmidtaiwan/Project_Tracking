@@ -1,7 +1,7 @@
 /* Google 登入 + Drive／Sheets 同步。帳號與共用根資料夾對齊 line-progress。 */
 (function (global) {
   const cfg = global.GOOGLE_CONFIG || {};
-  const SCOPES = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email";
+  const SCOPES = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile";
   const PAYLOAD_CHUNK = 45000;
   const state = {
     account: null,
@@ -110,7 +110,7 @@
       if (!r.ok) return { email: "Google 使用者", name: "" };
       return r.json();
     }).then(function (u) {
-      state.account = { email: u.email || "Google 使用者", name: u.name || "", username: u.email || "" };
+      state.account = { email: u.email || "Google 使用者", name: u.name || "", picture: u.picture || "", username: u.email || "" };
       return state.account;
     });
   }
@@ -495,6 +495,7 @@
     login: login,
     logout: logout,
     accountEmail: accountEmail,
+    account: function () { return state.account; },
     listProjects: listProjects,
     loadProject: loadProject,
     saveProject: saveProject,

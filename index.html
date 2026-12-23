@@ -7,13 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#16324a">
-<link rel="manifest" href="manifest.webmanifest?v=4">
-<link rel="icon" href="icon-192.png?v=4" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=4">
+<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="icon" href="icon-192.png?v=5" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=5">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=4"></script>
-<script src="track_google_sync.js?v=4"></script>
+<script src="google_config.js?v=5"></script>
+<script src="track_google_sync.js?v=5"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -141,9 +141,26 @@
   .update-card h2 { margin: 0 0 10px; font-size: 22px; }
   .update-card p { margin: 0 0 10px; line-height: 1.5; }
   .update-card .page-ver { color: var(--muted); margin-bottom: 16px; }
+  .account-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(255,255,255,.12); overflow: hidden;
+  }
+  .account-btn[hidden] { display: none !important; }
+  .account-avatar {
+    display: block; width: 40px; height: 40px; border-radius: 50%;
+    object-fit: cover; background: #333;
+  }
+  .account-avatar[hidden], .account-avatar-fallback[hidden] { display: none !important; }
+  .account-avatar-fallback {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #4285f4; color: #fff; font-size: 16px; font-weight: 700;
+  }
+  .install-card .row { margin-top: 10px; }
   .install-app {
-    position: fixed; left: 12px; right: 12px; z-index: 35;
-    bottom: calc(12px + var(--safe-b));
+    position: fixed; left: 12px; right: 12px; z-index: 50;
+    bottom: calc(16px + var(--safe-b));
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: #16324a; color: #fff; border-radius: 16px;
     padding: 12px; box-shadow: var(--shadow);
@@ -172,7 +189,10 @@
       <p class="page-ver" id="pageVer">版次 —</p>
       <p class="top-sub" id="topSub">請先登入 Google</p>
     </div>
-    <button type="button" class="icon-btn" id="btnAccount" hidden>帳號</button>
+    <button type="button" class="account-btn" id="btnAccount" hidden aria-label="Gmail 帳號（點擊登出）">
+      <img id="accountAvatar" class="account-avatar" alt="" width="40" height="40" referrerpolicy="no-referrer" hidden>
+      <span id="accountAvatarFallback" class="account-avatar-fallback" aria-hidden="true">G</span>
+    </button>
   </div>
 </header>
 <main id="app"></main>
@@ -198,7 +218,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 4;
+  const PAGE_BUILD = 5;
   const PAGE_DATE = "2026-12-23";
   const TASKS = [
     { key: "mech", name: "機構調校" },
@@ -387,18 +407,53 @@
     });
   }
 
+  function paintAccount() {
+    const account = window.TrackCloud && TrackCloud.account ? TrackCloud.account() : null;
+    const avatar = document.getElementById("accountAvatar");
+    const fallback = document.getElementById("accountAvatarFallback");
+    if (!btnAccount) return;
+    btnAccount.hidden = !state.loggedIn || !account;
+    if (!account) return;
+    btnAccount.title = (account.email || "") + "（點擊登出）";
+    btnAccount.setAttribute("aria-label", btnAccount.title);
+    const pic = account.picture ? String(account.picture) : "";
+    if (avatar) {
+      if (pic) {
+        avatar.hidden = false;
+        if (avatar.getAttribute("src") !== pic) avatar.src = pic;
+      } else {
+        avatar.hidden = true;
+        avatar.removeAttribute("src");
+      }
+    }
+    if (fallback) {
+      fallback.hidden = !!pic;
+      fallback.textContent = account.name
+        ? String(account.name).charAt(0).toUpperCase()
+        : (account.email ? String(account.email).charAt(0).toUpperCase() : "G");
+    }
+  }
+
+  function installCardHtml() {
+    if (!shouldOfferInstall()) return "";
+    return '<section class="card install-card"><strong>安裝到手機</strong>' +
+      '<p class="muted">加到主畫面後，可像 App 一樣直接開啟。</p>' +
+      '<div class="row"><button type="button" class="btn-save" data-install-app>安裝</button>' +
+      '<button type="button" class="btn" data-install-dismiss>以後再說</button></div></section>';
+  }
+
   function renderTop() {
     if (!state.loggedIn) {
       topSub.textContent = "請先登入 Google";
       btnAccount.hidden = true;
+      paintAccount();
       tabs.classList.add("hidden");
       document.body.classList.remove("has-tabs");
       showInstallBar();
       return;
     }
-    const email = TrackCloud.accountEmail();
-    topSub.textContent = (state.project.name || "VIVO R02") + "　｜　" + email + (state.saving ? "　｜　同步中" : "");
-    btnAccount.hidden = false;
+    topSub.textContent = (state.project.name || "VIVO R02") + (state.saving ? "　｜　同步中" : "");
+    paintAccount();
     tabs.classList.remove("hidden");
     document.body.classList.add("has-tabs");
     showInstallBar();
@@ -459,13 +514,6 @@
     updateTimer = setInterval(checkForUpdate, 60000);
   }
 
-  function isMobileInstallView() {
-    try {
-      if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return true;
-    } catch (e) {}
-    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-  }
-
   function isInstalledApp() {
     try {
       if (window.matchMedia("(display-mode: standalone)").matches) return true;
@@ -479,11 +527,11 @@
   }
 
   function installDismissed() {
-    try { return localStorage.getItem("track_install_dismiss") === "1"; } catch (e) { return false; }
+    try { return localStorage.getItem("track_install_dismiss_v5") === "1"; } catch (e) { return false; }
   }
 
   function shouldOfferInstall() {
-    return isMobileInstallView() && !isInstalledApp() && !installDismissed();
+    return !isInstalledApp() && !installDismissed();
   }
 
   function showInstallBar() {
@@ -501,7 +549,7 @@
   }
 
   function dismissInstall() {
-    try { localStorage.setItem("track_install_dismiss", "1"); } catch (e) {}
+    try { localStorage.setItem("track_install_dismiss_v5", "1"); } catch (e) {}
     showInstallBar();
     if (!state.loggedIn) renderLogin();
   }
@@ -531,7 +579,8 @@
       '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
       '<button type="button" class="btn-cloud" data-login' + (updateShown ? " disabled" : "") + '>登入 Google</button>' +
       (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : "") +
-      '<p class="page-ver">' + esc(versionText()) + "</p></div>";
+      '<p class="page-ver">' + esc(versionText()) + "</p></div>" +
+      installCardHtml();
   }
 
   function renderLoading(msg) {
@@ -562,7 +611,7 @@
           return '<span class="pill' + (eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
     });
-    app.innerHTML = html;
+    app.innerHTML = installCardHtml() + html;
   }
 
   function renderEqDetail() {
@@ -891,8 +940,13 @@
       login();
       return;
     }
-    if (t.id === "btnAccount") {
-      TrackCloud.login({ switchAccount: true }).then(afterLogin).catch(function (e) { toast(e.message || e); });
+    if (t.id === "btnAccount" || t.closest("#btnAccount")) {
+      TrackCloud.logout().then(function () {
+        state.loggedIn = false;
+        state.data = null;
+        renderLogin();
+        toast("已登出");
+      });
       return;
     }
     if (t.hasAttribute("data-tab")) {
@@ -980,7 +1034,7 @@
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     deferredInstall = e;
-    try { localStorage.removeItem("track_install_dismiss"); } catch (err) {}
+    try { localStorage.removeItem("track_install_dismiss_v5"); } catch (err) {}
     showInstallBar();
     if (!state.loggedIn) renderLogin();
   });
