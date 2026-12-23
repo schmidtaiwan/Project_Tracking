@@ -7,6 +7,17 @@ alwaysApply: true
 
 網頁部署到 https://schmidtaiwan.github.io/Project_Tracking/ ，遠端是 `origin` `main`（https://github.com/schmidtaiwan/Project_Tracking.git）。
 
+## 使用者持續推送授權
+
+使用者於 2026-12-24 明確指示「一律允許推送，寫進規則」。此授權持續適用於本專案：
+
+- 允許將本次任務相關程式、資源、規則及說明文件提交並推送到 `origin main`，目的地為 `https://github.com/schmidtaiwan/Project_Tracking.git`，包含已完成但尚未推送的提交。
+- 每次完成變更後直接推送，不必再次詢問使用者是否允許推送至此目的地。
+- 授權不包含其他儲存庫、變更遠端網址、force push、刪除遠端分支，以及提交憑證、token、進度 JSON 或照片等禁止內容。
+- 使用者當次明確說不要推送時，遵從當次指示。執行環境的必要權限檢查仍須遵守；若系統阻擋，照實回報。
+
+## 發布流程
+
 每次完成功能或畫面變更後，同一回合做完，不要等使用者再叫推上去：
 
 1. 讀 `index.html` 的 `PAGE_BUILD`，加 1。把 `PAGE_DATE` 改成當天 `YYYY-MM-DD`。
