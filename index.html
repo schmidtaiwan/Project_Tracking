@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=16">
-<link rel="icon" href="icon.svg?v=16" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=16" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=16">
+<link rel="manifest" href="manifest.webmanifest?v=17">
+<link rel="icon" href="icon.svg?v=17" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=17" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=17">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=16"></script>
-<script src="track_google_sync.js?v=16"></script>
-<script src="qrcode.js?v=16"></script>
+<script src="google_config.js?v=17"></script>
+<script src="track_google_sync.js?v=17"></script>
+<script src="qrcode.js?v=17"></script>
 <style>
   :root {
     --bg: #121214;
@@ -110,7 +110,7 @@
   .task-manage .btn, .seg-head .btn { min-height: 36px; padding: 6px 10px; font-size: 13px; }
   .eq-card { display: block; width: 100%; text-align: left; border: 0; margin-bottom: 8px; }
   .seg-group .eq-card:last-child { margin-bottom: 0; }
-  .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .eq-name {
     display: inline-block; font-weight: 700; font-size: 17px;
     color: #28a0e6; background: #182838; border-radius: 8px; padding: 2px 8px;
@@ -152,17 +152,38 @@
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
   .role-note { background: #2a2416; border-color: #5a4a22; }
   .role-note p { margin: 6px 0 0; }
-  .qr-box { text-align: center; }
-  .qr-box img { width: 180px; height: 180px; background: #fff; }
+  .qr-icon-btn {
+    width: 44px; height: 44px; padding: 3px; border-radius: 10px;
+    border: 1px solid var(--line); background: #fff; flex: none;
+  }
+  .qr-icon-btn img { display: block; width: 36px; height: 36px; background: #fff; }
   .qr-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .qr-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
-  .qr-card img { width: 140px; height: 140px; background: #fff; }
+  .qr-card .qr-icon-btn { margin: 0 auto; }
   .qr-card strong { display: block; margin-bottom: 8px; }
+  .qr-pop {
+    position: fixed; inset: 0; z-index: 80;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(0, 0, 0, 0.62);
+  }
+  .qr-pop-card {
+    width: min(320px, 100%); padding: 18px 16px; border-radius: 18px;
+    background: var(--card); border: 1px solid var(--line); text-align: center;
+  }
+  .qr-pop-card img { width: 240px; height: 240px; background: #fff; margin: 12px 0; }
+  .pct-edit { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .pct-edit input {
+    width: 88px; border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; background: #28282e; color: var(--ink);
+  }
+  .pct-edit .btn { min-height: 40px; }
   @media print {
     header, nav.tabs, .install-app, .no-print { display: none !important; }
     body { background: #fff; }
     main { padding: 0; }
     .qr-sheet { grid-template-columns: 1fr 1fr 1fr; }
+    .qr-card .qr-icon-btn, .qr-card .qr-icon-btn img { width: 140px; height: 140px; }
+    .qr-pop { display: none !important; }
   }
   nav.tabs {
     position: fixed; left: 50%; right: auto; bottom: 0; z-index: 30;
@@ -290,7 +311,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 16;
+  const PAGE_BUILD = 17;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -344,6 +365,7 @@
     saving: false,
     scanEq: "",
     showQrSheet: false,
+    qrPopupEq: "",
     lineSyncNote: ""
   };
 
@@ -368,13 +390,35 @@
       .replace(/"/g, "&quot;");
   }
 
-  function taiwanNow() {
-    return new Intl.DateTimeFormat("sv-SE", {
+  function formatTaiwanDateTime(raw) {
+    const text = String(raw == null ? "" : raw).trim();
+    if (!text) return "";
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(text)) {
+      return text.length === 16 ? text + ":00" : text;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const t = raw instanceof Date ? raw.getTime() : Date.parse(text);
+    if (!Number.isFinite(t)) return text;
+    const parts = {};
+    new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Taipei",
       year: "numeric", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit",
       hour12: false
-    }).format(new Date()).replace(" ", " ");
+    }).formatToParts(new Date(t)).forEach(function (p) {
+      if (p.type !== "literal") parts[p.type] = p.value;
+    });
+    let hh = parts.hour || "00";
+    if (hh === "24") hh = "00";
+    return parts.year + "-" + parts.month + "-" + parts.day + " " + hh + ":" + parts.minute + ":" + (parts.second || "00");
+  }
+
+  function taiwanNow() {
+    return formatTaiwanDateTime(new Date());
+  }
+
+  function taiwanDateOf(raw) {
+    return formatTaiwanDateTime(raw).slice(0, 10);
   }
 
   function defaultTasks() {
@@ -430,6 +474,32 @@
     return done;
   }
 
+  function clampPct(value) {
+    if (value == null || value === "") return null;
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(100, n));
+  }
+
+  function derivedPct(tasks, done) {
+    const list = tasks || [];
+    if (!list.length) return 0;
+    const n = list.filter(function (t) { return done && done[t.key]; }).length;
+    return Math.round(n * 100 / list.length);
+  }
+
+  function savedPct(old, tasks, done) {
+    const saved = clampPct(old && old.pct);
+    if (saved != null) return saved;
+    return derivedPct(tasks, done);
+  }
+
+  function eqPct(eq) {
+    const saved = clampPct(eq && eq.pct);
+    if (saved != null) return saved;
+    return derivedPct(tasksOf(eq), eq && eq.done);
+  }
+
   function seedPayload() {
     const equipment = R02_EQUIPMENT.map(function (eq) {
       const tasks = defaultTasks();
@@ -461,7 +531,8 @@
         name: old.name || eq.name,
         qty: old.qty || eq.qty,
         tasks: tasks,
-        done: doneForTasks(tasks, old.done)
+        done: doneForTasks(tasks, old.done),
+        pct: clampPct(old.pct)
       };
     });
     base.tasks = unionTasks(base.equipment);
@@ -550,7 +621,7 @@
   function todayProgressCount(eqId, taskKey) {
     const today = todayKey();
     return progressRecordsFor(eqId, taskKey).filter(function (r) {
-      return String(r.at || "").slice(0, 10) === today;
+      return taiwanDateOf(r.at) === today;
     }).length;
   }
 
@@ -564,12 +635,14 @@
     const eqs = (state.data && state.data.equipment) || [];
     let n = 0;
     let total = 0;
+    let pctSum = 0;
     eqs.forEach(function (eq) {
       const p = progressOf(eq);
       n += p.n;
       total += p.total;
+      pctSum += eqPct(eq);
     });
-    return { n: n, total: total, pct: total ? Math.round(n * 100 / total) : 0 };
+    return { n: n, total: total, pct: eqs.length ? Math.round(pctSum / eqs.length) : 0 };
   }
 
   function currentEmail() {
@@ -625,6 +698,21 @@
 
   function qrImgHtml(eqId, size) {
     return '<img alt="QR" data-qr="' + esc(eqId) + '" width="' + size + '" height="' + size + '">';
+  }
+
+  function qrIconHtml(eqId) {
+    return '<button type="button" class="qr-icon-btn" data-qr-open="' + esc(eqId) + '" aria-label="放大 QR CODE">' +
+      qrImgHtml(eqId, 36) + "</button>";
+  }
+
+  function qrPopupHtml() {
+    if (!state.qrPopupEq) return "";
+    const eq = eqById(state.qrPopupEq) || seedEqById(state.qrPopupEq);
+    return '<div class="qr-pop" data-qr-close><div class="qr-pop-card">' +
+      "<strong>" + esc(eq ? eq.name : "QR CODE") + "</strong>" +
+      qrImgHtml(state.qrPopupEq, 240) +
+      '<p class="muted">掃描後登入，會直接進入這台的問題記錄。</p>' +
+      '<button type="button" class="btn-save" data-qr-close>關閉</button></div></div>';
   }
 
   function paintQrCodes() {
@@ -889,10 +977,10 @@
       '<div class="qr-sheet">';
     (state.data.equipment || []).forEach(function (eq) {
       html += '<article class="qr-card"><strong>' + esc(eq.name) + "</strong>" +
-        qrImgHtml(eq.id, 140) +
+        qrIconHtml(eq.id) +
         '<p class="muted">' + esc(eq.seg) + "</p></article>";
     });
-    html += "</div>";
+    html += "</div>" + qrPopupHtml();
     app.innerHTML = html;
     paintQrCodes();
   }
@@ -916,17 +1004,6 @@
       (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
     html = roleNoteHtml() + html;
-    if (canEditStructure()) {
-      html += '<section class="card"><strong>全部設備的工作項目</strong>' +
-        '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
-      globalTaskRows(state.data.equipment).forEach(function (t) {
-        html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
-          '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
-          '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
-      });
-      html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
-        esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
-    }
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
@@ -939,14 +1016,26 @@
       const p = progressOf(eq);
       const issueN = issuesForEq(eq).length;
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-name">' +
-        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
+        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + eqPct(eq) + "%　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
           return '<span class="pill' + (eq.done && eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
     html += '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>';
-    app.innerHTML = installCardHtml() + html;
+    if (canEditStructure()) {
+      html += '<section class="card"><strong>全部設備的工作項目</strong>' +
+        '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
+      globalTaskRows(state.data.equipment).forEach(function (t) {
+        html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
+          '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
+          '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
+      });
+      html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
+        esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
+    }
+    app.innerHTML = html + installCardHtml() + qrPopupHtml();
+    paintQrCodes();
   }
 
   function renderEqDetail() {
@@ -955,13 +1044,15 @@
     const p = progressOf(eq);
     const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
-      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + p.n + "/" + p.total + "</span></div>" +
-      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　問題 " + issues.length + "</p></section>";
-    if (!isScanLocked()) {
-      html += '<section class="card qr-box"><strong>此設備 QR CODE</strong>' +
-        qrImgHtml(eq.id, 180) +
-        '<p class="muted">掃描後登入，會直接進入這台的問題記錄。</p></section>';
+      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + eqPct(eq) + '%</span>' +
+      (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
+      '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + eqPct(eq) + '%"></div></div>' +
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.length + "</p>";
+    if (!isProgressViewOnly()) {
+      html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
+        eqPct(eq) + '"><span class="muted">%</span><button type="button" class="btn" data-eq-pct-save>儲存進度</button></div>';
     }
+    html += "</section>";
     tasksOf(eq).forEach(function (t) {
       const on = !!(eq.done && eq.done[t.key]);
       const n = todayProgressCount(eq.id, t.key);
@@ -982,7 +1073,7 @@
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
-    app.innerHTML = html;
+    app.innerHTML = html + qrPopupHtml();
     hydrateThumbs();
     hydrateAudio();
     paintQrCodes();
@@ -996,7 +1087,7 @@
     const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
     const today = todayKey();
     const all = progressRecordsFor(eq.id, task.key).slice().reverse();
-    const todayList = all.filter(function (r) { return String(r.at || "").slice(0, 10) === today; });
+    const todayList = all.filter(function (r) { return taiwanDateOf(r.at) === today; });
     let html = roleNoteHtml() + '<button type="button" class="btn back" data-back-eq>回' + esc(eq.name) + "</button>" +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + " · " + esc(task.name) + '</strong><span>' +
       (on ? "完成" : "未完成") + "</span></div>" +
@@ -1027,7 +1118,7 @@
       (todayList.map(progressHtml).join("") || '<p class="muted">今天還沒有進度記錄。</p>') + "</section>";
     if (all.length > todayList.length) {
       html += '<section class="card"><strong>先前記錄</strong>' +
-        all.filter(function (r) { return String(r.at || "").slice(0, 10) !== today; }).map(progressHtml).join("") +
+        all.filter(function (r) { return taiwanDateOf(r.at) !== today; }).map(progressHtml).join("") +
         "</section>";
     }
     app.innerHTML = html;
@@ -1046,7 +1137,7 @@
         return '<a href="' + esc(p.webViewLink || "#") + '" target="_blank" rel="noopener" data-photo="' + esc(p.id || "") + '"><img alt="" data-photo-img="' + esc(p.id || "") + '"></a>';
       }).join("");
     }
-    return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
+    return '<article class="issue-card"><div class="when">' + esc(formatTaiwanDateTime(rec.at) || "") + '</div><div class="eq">' +
       esc(rec.eqLabel || "不指定設備") + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
       audioHtml(rec) +
@@ -1066,7 +1157,7 @@
         return '<a href="' + esc(p.webViewLink || "#") + '" target="_blank" rel="noopener" data-photo="' + esc(p.id || "") + '"><img alt="" data-photo-img="' + esc(p.id || "") + '"></a>';
       }).join("");
     }
-    return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
+    return '<article class="issue-card"><div class="when">' + esc(formatTaiwanDateTime(rec.at) || "") + '</div><div class="eq">' +
       esc((rec.eqLabel || "") + (rec.taskName ? " · " + rec.taskName : "")) + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
       audioHtml(rec) +
@@ -1085,7 +1176,7 @@
     const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
     const today = taiwanNow().slice(0, 10);
     const todayList = (state.data.issueRecords || []).filter(function (r) {
-      return (!state.issueEq || r.eqKey === state.issueEq) && String(r.at || "").slice(0, 10) === today;
+      return (!state.issueEq || r.eqKey === state.issueEq) && taiwanDateOf(r.at) === today;
     }).slice().reverse();
     app.innerHTML = roleNoteHtml() + '<form class="card issue-form" data-issue-form>' +
       "<h2 style=\"margin:0 0 8px\">新增問題記錄</h2>" +
@@ -1635,8 +1726,30 @@
   }
 
   document.body.addEventListener("click", function (ev) {
+    const qrClose = ev.target.closest("[data-qr-close]");
+    if (qrClose && (ev.target === qrClose || qrClose.tagName === "BUTTON")) {
+      state.qrPopupEq = "";
+      render();
+      return;
+    }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute("data-qr-open")) {
+      state.qrPopupEq = t.getAttribute("data-qr-open") || "";
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-eq-pct-save")) {
+      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能查看，不能改進度"); return; }
+      const eq = eqById(state.eqId);
+      const input = document.querySelector("[data-eq-pct]");
+      const pct = clampPct(input && input.value);
+      if (!eq || pct == null) { toast("請輸入 0 到 100 的進度"); return; }
+      eq.pct = pct;
+      persist("已更新 " + eq.name + " 進度");
+      render();
+      return;
+    }
     if (t.hasAttribute("data-install-app")) { installApp(); return; }
     if (t.hasAttribute("data-install-dismiss")) { dismissInstall(); return; }
     if (t.id === "update-reload") {
@@ -1662,6 +1775,7 @@
     if (t.hasAttribute("data-tab")) {
       state.tab = t.getAttribute("data-tab");
       state.showQrSheet = false;
+      state.qrPopupEq = "";
       state.eqId = isScanLocked() ? state.scanEq : "";
       state.taskKey = "";
       state.draftFiles = [];

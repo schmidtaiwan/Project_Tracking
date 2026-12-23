@@ -340,6 +340,27 @@
     return null;
   }
 
+  function formatSheetTime(raw) {
+    const text = String(raw == null ? "" : raw).trim();
+    if (!text) return "";
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(text)) return text.length === 16 ? text + ":00" : text;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const t = Date.parse(text);
+    if (!isFinite(t)) return text;
+    const parts = {};
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Taipei",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: false
+    }).formatToParts(new Date(t)).forEach(function (p) {
+      if (p.type !== "literal") parts[p.type] = p.value;
+    });
+    let hh = parts.hour || "00";
+    if (hh === "24") hh = "00";
+    return parts.year + "-" + parts.month + "-" + parts.day + " " + hh + ":" + parts.minute + ":" + (parts.second || "00");
+  }
+
   function trackRows(payload) {
     const seen = {};
     const tasks = [];
@@ -358,12 +379,20 @@
       row.name = names[0] || row.key;
     });
     if (!tasks.length) ((payload && payload.tasks) || []).forEach(function (t) { if (t && t.key) tasks.push(t); });
-    const header = ["段", "設備", "數量"].concat(tasks.map(function (t) { return t.name; }));
+    const header = ["段", "設備", "數量", "進度%"].concat(tasks.map(function (t) { return t.name; }));
     const rows = [header];
     ((payload && payload.equipment) || []).forEach(function (eq) {
       const own = {};
       ((eq && eq.tasks) || []).forEach(function (t) { if (t && t.key) own[t.key] = true; });
-      const line = [eq.seg || "", eq.name || "", eq.qty || ""];
+      let pct = "";
+      if (eq && eq.pct != null && eq.pct !== "" && isFinite(Number(eq.pct))) {
+        pct = String(Math.max(0, Math.min(100, Math.round(Number(eq.pct)))));
+      } else {
+        const ownTasks = (eq && eq.tasks) || [];
+        const doneN = ownTasks.filter(function (t) { return eq.done && eq.done[t.key]; }).length;
+        pct = ownTasks.length ? String(Math.round(doneN * 100 / ownTasks.length)) : "0";
+      }
+      const line = [eq.seg || "", eq.name || "", eq.qty || "", pct];
       tasks.forEach(function (t) {
         if (eq.tasks && !own[t.key]) line.push("");
         else line.push(eq.done && eq.done[t.key] ? "完成" : "未完成");
@@ -377,7 +406,7 @@
     const rows = [["時間", "設備", "問題", "照片", "帳號"]];
     ((payload && payload.issueRecords) || []).forEach(function (r) {
       const photos = (r.photos || []).map(function (p) { return p.webViewLink || p.id || ""; }).join("\n");
-      rows.push([r.at || "", r.eqLabel || "", r.text || "", photos, r.by || ""]);
+      rows.push([formatSheetTime(r.at), r.eqLabel || "", r.text || "", photos, r.by || ""]);
     });
     return rows;
   }
@@ -386,7 +415,7 @@
     const rows = [["時間", "設備", "事項", "進度", "照片", "帳號"]];
     ((payload && payload.progressRecords) || []).forEach(function (r) {
       const photos = (r.photos || []).map(function (p) { return p.webViewLink || p.id || ""; }).join("\n");
-      rows.push([r.at || "", r.eqLabel || "", r.taskName || "", r.text || "", photos, r.by || ""]);
+      rows.push([formatSheetTime(r.at), r.eqLabel || "", r.taskName || "", r.text || "", photos, r.by || ""]);
     });
     return rows;
   }
