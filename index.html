@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=47">
-<link rel="icon" href="icon.svg?v=47" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=47" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=47">
+<link rel="manifest" href="manifest.webmanifest?v=48">
+<link rel="icon" href="icon.svg?v=48" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=48" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=48">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=47"></script>
-<script src="track_google_sync.js?v=47"></script>
-<script src="qrcode.js?v=47"></script>
+<script src="google_config.js?v=48"></script>
+<script src="track_google_sync.js?v=48"></script>
+<script src="qrcode.js?v=48"></script>
 <style>
   :root {
     --bg: #121214;
@@ -407,7 +407,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 47;
+  const PAGE_BUILD = 48;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -918,7 +918,7 @@
     }
     return '<div class="settings-pop" data-settings-close><div class="settings-pop-card">' +
       '<div class="eq-head"><strong>' + esc(title) + '</strong>' +
-      '<button type="button" class="btn" data-settings-close>關閉</button></div>' +
+      '</div>' +
       body + "</div></div>";
   }
 
@@ -953,7 +953,7 @@
       "<strong>" + esc((eq ? eq.name : "QR CODE") + (state.qrPopupUnit != null ? " 第 " + (state.qrPopupUnit + 1) + " 台" : "（全部）")) + "</strong>" +
       qrImgHtml(state.qrPopupEq, 240, state.qrPopupUnit) +
       '' +
-      '<button type="button" class="btn-save" data-qr-close>關閉</button></div></div>';
+      '</div></div>';
   }
 
   function paintQrCodes() {
@@ -1121,7 +1121,7 @@
     if (!state.projectInfoOpen) { layer.innerHTML = ''; return; }
     const quota = document.getElementById('driveQuota');
     layer.innerHTML = '<div class="settings-pop" data-project-info-close><section class="settings-pop-card project-info-card" role="dialog" aria-modal="true" aria-labelledby="projectInfoTitle">' +
-      '<div class="eq-head"><strong id="projectInfoTitle">專案追蹤資訊</strong><button type="button" class="btn" data-project-info-close>關閉</button></div>' +
+      '<div class="eq-head"><strong id="projectInfoTitle">專案追蹤資訊</strong></div>' +
       '<p>' + esc(versionText()) + '</p>' +
       (state.loggedIn ? '<p>專案：' + esc(state.project.name || 'VIVO R02') + '</p><p>登入帳號：' + esc(currentEmail()) + '</p><p>同步狀態：' + (state.saving ? '同步中' : '待命') + '</p>' +
         '<p>' + esc(quota.textContent || '雲端容量：讀取中…') + '</p><p class="muted">容量為此登入帳號的 Google 儲存空間，包含雲端硬碟、Gmail 與 Google 相簿。</p>' : '<p>尚未登入 Google</p>') +
@@ -1259,8 +1259,7 @@
   }
 
   function renderQrSheet() {
-    let html = '<button type="button" class="btn back no-print" data-back-qr>回設備清單</button>' +
-      '<section class="card no-print"><strong>設備 QR CODE</strong>' +
+    let html = '<section class="card no-print"><strong>設備 QR CODE</strong>' +
       '' +
       '<button type="button" class="btn-save" data-print-qr>列印全部</button></section>' +
       '<div class="qr-sheet">';
@@ -1330,12 +1329,16 @@
       (r.uploading || r.uploadError ? '<p class="muted">附件尚未完成同步</p>' : '') + '</article>';
   }
 
+  function reportExportIcon(format) {
+    return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 2H5v19h14V8l-6-6Zm0 0v6h6M12 14v6m-3-3 3 3 3-3"/><text x="11.5" y="12.5" fill="currentColor" stroke="none" font-family="sans-serif" font-size="5.5" font-weight="700" text-anchor="middle">' + (format === 'json' ? '{}' : 'MD') + '</text></svg>';
+  }
+
   function progressListHtml() {
     if (!state.progressListOpen || isScanLocked()) return '';
     const report = projectReportData();
     let html = '<div class="settings-pop" data-progress-list-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="progressListTitle"><div class="eq-head"><strong id="progressListTitle">' +
-      esc(report.project.name) + ' 進度列表</strong><button type="button" class="btn" data-progress-list-close>關閉</button></div>' +
-      '<div class="row"><button type="button" class="btn" data-report-export="md">匯出報告 Markdown</button><button type="button" class="btn" data-report-export="json">匯出完整資料 JSON</button></div>' +
+      esc(report.project.name) + ' 進度列表</strong></div>' +
+      '<div class="row"><button type="button" class="btn action-icon" data-report-export="md" title="匯出報告 Markdown" aria-label="匯出報告 Markdown">' + reportExportIcon('md') + '</button><button type="button" class="btn action-icon" data-report-export="json" title="匯出完整資料 JSON" aria-label="匯出完整資料 JSON">' + reportExportIcon('json') + '</button></div>' +
       '<div class="eq-head"><strong>全專案</strong><strong>' + report.overallPercent + '%</strong></div><p>問題 ' + issueCountHtml(state.data.issueRecords) + '</p>';
     report.segments.forEach(function (seg) {
       html += '<details class="report-section"><summary><strong>' + esc(seg.name) + ' · ' + seg.percent + '%</strong></summary>';
@@ -1471,7 +1474,7 @@
     const p = progressOf(eq);
     const unitCount = unitsOf(eq).length;
     const issues = issuesForEq(eq).slice().reverse();
-    let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
+    let html = roleNoteHtml() +
       '<section class="card"><div class="eq-head"><span class="eq-label">' + equipmentIconHtml(eq) + '<strong>' + esc(eq.name) + '</strong></span><span data-detail-pct>' + eqPct(eq) + '%</span>' +
       (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
@@ -1521,7 +1524,7 @@
     const today = todayKey();
     const all = progressRecordsFor(eq.id, task.key).slice().reverse();
     const todayList = all.filter(function (r) { return taiwanDateOf(r.at) === today; });
-    let html = roleNoteHtml() + '<button type="button" class="btn back" data-back-eq>回' + esc(eq.name) + "</button>" +
+    let html = roleNoteHtml() +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + " · " + esc(task.name) + '</strong><span>' +
       (on ? "完成" : "未完成") + "</span></div>" +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p>" +
@@ -1598,7 +1601,7 @@
     const rec = editableIssue(state.issueEditorId);
     if (!rec) return '';
     return '<div class="settings-pop" data-issue-editor-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="issueResultTitle">' +
-      '<div class="eq-head"><strong id="issueResultTitle">問題處理結果</strong><button type="button" class="btn" data-issue-editor-close>關閉</button></div>' +
+      '<div class="eq-head"><strong id="issueResultTitle">問題處理結果</strong></div>' +
       '<p class="muted">' + esc(rec.eqLabel || '不指定設備') + '</p><div class="text">' + esc(rec.text || '') + '</div>' +
       '<label for="issueResultText">處理結果</label><textarea id="issueResultText" data-issue-result placeholder="填寫原因、處理方式及結果">' + esc(state.issueResultDraft) + '</textarea>' +
       '<label class="resolution-status"><input type="checkbox" data-issue-resolved' + (state.issueResolvedDraft ? ' checked' : '') + '> 已解決</label>' +
@@ -2384,7 +2387,6 @@
       return;
     }
     if (t.hasAttribute("data-show-qr")) { state.showQrSheet = true; state.tab = "progress"; state.settingsOpen = ""; render(); return; }
-    if (t.hasAttribute("data-back-qr")) { state.showQrSheet = false; render(); return; }
     if (t.hasAttribute("data-print-qr")) { window.print(); return; }
     if (t.hasAttribute("data-rename-seg") || t.hasAttribute("data-global-add") || t.hasAttribute("data-global-rename") ||
         t.hasAttribute("data-global-del") || t.hasAttribute("data-eq-task-add") || t.hasAttribute("data-eq-rename") ||
@@ -2407,16 +2409,6 @@
       state.progressText = "";
       state.draftFiles = [];
       render();
-      return;
-    }
-    if (t.hasAttribute("data-back-eq")) { state.taskKey = ""; state.draftFiles = []; render(); return; }
-    if (t.hasAttribute("data-back")) {
-      if (isScanLocked()) { state.eqId = state.scanEq; state.taskKey = ""; render(); return; }
-      state.eqId = "";
-      state.taskKey = "";
-      state.settingsOpen = "";
-      render();
-      scrollContentTo(state.listScroll);
       return;
     }
     if (t.hasAttribute("data-toggle")) {
