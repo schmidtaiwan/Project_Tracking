@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=40">
-<link rel="icon" href="icon.svg?v=40" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=40" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=40">
+<link rel="manifest" href="manifest.webmanifest?v=41">
+<link rel="icon" href="icon.svg?v=41" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=41" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=41">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=40"></script>
-<script src="track_google_sync.js?v=40"></script>
-<script src="qrcode.js?v=40"></script>
+<script src="google_config.js?v=41"></script>
+<script src="track_google_sync.js?v=41"></script>
+<script src="qrcode.js?v=41"></script>
 <style>
   :root {
     --bg: #121214;
@@ -399,7 +399,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 40;
+  const PAGE_BUILD = 41;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1307,7 +1307,7 @@
       const issueList = issuesForEq(eq);
       const issueN = issueCountHtml(issueList);
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label"><span class="eq-name">' +
-        esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span>' + equipmentIconHtml(eq) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
+        esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span>' + equipmentIconHtml(eq) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
           return '<span class="pill' + (eq.done && eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
