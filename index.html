@@ -11,8 +11,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=1"></script>
-<script src="track_google_sync.js?v=1"></script>
+<script src="google_config.js?v=2"></script>
+<script src="track_google_sync.js?v=2"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -171,7 +171,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 1;
+  const PAGE_BUILD = 2;
   const PAGE_DATE = "2026-12-23";
   const TASKS = [
     { key: "mech", name: "機構調校" },
@@ -208,8 +208,10 @@
     project: { id: "vivo-r02", name: "VIVO R02" },
     data: null,
     eqId: "",
+    taskKey: "",
     issueEq: "",
     issueText: "",
+    progressText: "",
     draftFiles: [],
     speech: null,
     saving: false
@@ -258,7 +260,8 @@
       equipment: R02_EQUIPMENT.map(function (eq) {
         return { id: eq.id, seg: eq.seg, name: eq.name, qty: eq.qty, done: emptyDone() };
       }),
-      issueRecords: []
+      issueRecords: [],
+      progressRecords: []
     };
   }
 
@@ -274,6 +277,7 @@
       return Object.assign({}, eq, { done: done });
     });
     base.issueRecords = Array.isArray(saved.issueRecords) ? saved.issueRecords : [];
+    base.progressRecords = Array.isArray(saved.progressRecords) ? saved.progressRecords : [];
     base.savedAt = saved.savedAt || "";
     return base;
   }
@@ -301,6 +305,27 @@
   function eqLabel(eq) {
     if (!eq) return "不指定設備";
     return [eq.seg, eq.name].filter(Boolean).join(" ");
+  }
+
+  function taskByKey(key) {
+    return TASKS.find(function (t) { return t.key === key; }) || null;
+  }
+
+  function todayKey() {
+    return taiwanNow().slice(0, 10);
+  }
+
+  function progressRecordsFor(eqId, taskKey) {
+    return ((state.data && state.data.progressRecords) || []).filter(function (r) {
+      return r.eqKey === eqId && r.taskKey === taskKey;
+    });
+  }
+
+  function todayProgressCount(eqId, taskKey) {
+    const today = todayKey();
+    return progressRecordsFor(eqId, taskKey).filter(function (r) {
+      return String(r.at || "").slice(0, 10) === today;
+    }).length;
   }
 
   function progressOf(eq) {
@@ -415,6 +440,7 @@
   }
 
   function renderProgress() {
+    if (state.eqId && state.taskKey) return renderTaskDetail();
     if (state.eqId) return renderEqDetail();
     const ov = overall();
     let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span></div>' +
@@ -448,13 +474,54 @@
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p></section>";
     TASKS.forEach(function (t) {
       const on = !!eq.done[t.key];
-      html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-toggle="' + esc(t.key) + '"><span>' +
-        esc(t.name) + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
+      const n = todayProgressCount(eq.id, t.key);
+      html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
+        esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
     const issues = (state.data.issueRecords || []).filter(function (r) { return r.eqKey === eq.id; }).slice().reverse();
     html += '<section class="card"><strong>這台設備的問題</strong>' +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
+    app.innerHTML = html;
+    hydrateThumbs();
+  }
+
+  function renderTaskDetail() {
+    const eq = eqById(state.eqId);
+    const task = taskByKey(state.taskKey);
+    if (!eq || !task) { state.taskKey = ""; return renderEqDetail(); }
+    const on = !!eq.done[task.key];
+    const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
+    const today = todayKey();
+    const all = progressRecordsFor(eq.id, task.key).slice().reverse();
+    const todayList = all.filter(function (r) { return String(r.at || "").slice(0, 10) === today; });
+    let html = '<button type="button" class="btn back" data-back-eq>回' + esc(eq.name) + "</button>" +
+      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + " · " + esc(task.name) + '</strong><span>' +
+      (on ? "完成" : "未完成") + "</span></div>" +
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p>" +
+      '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-toggle="' + esc(task.key) + '"><span>事項狀態</span><span>' +
+      (on ? "完成" : "未完成") + "</span></button></section>" +
+      '<form class="card issue-form" data-progress-form>' +
+      "<h2 style=\"margin:0 0 8px\">今日進度記錄</h2>" +
+      '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
+      esc(state.progressText) + "</textarea>" +
+      '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
+      (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進進度說明") + "</span></div>" +
+      "<label>照片</label><div class=\"row\">" +
+      '<button type="button" class="btn-photo" data-camera>拍照</button>' +
+      '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
+      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
+      '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
+      '<span class="muted">' + esc(fileNote) + "</span></div>" +
+      '<p class="muted">送出當下自動記錄台灣時間。</p>' +
+      '<button type="button" class="btn-save" data-progress-save>新增進度記錄</button></form>' +
+      '<section class="card"><strong>今日記錄</strong>' +
+      (todayList.map(progressHtml).join("") || '<p class="muted">今天還沒有進度記錄。</p>') + "</section>";
+    if (all.length > todayList.length) {
+      html += '<section class="card"><strong>先前記錄</strong>' +
+        all.filter(function (r) { return String(r.at || "").slice(0, 10) !== today; }).map(progressHtml).join("") +
+        "</section>";
+    }
     app.innerHTML = html;
     hydrateThumbs();
   }
@@ -476,6 +543,25 @@
       (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
       '<button type="button" class="btn-del" data-del="' + esc(rec.id) + '">刪除</button></article>';
+  }
+
+  function progressHtml(rec) {
+    const photos = rec.photos || [];
+    const locals = rec.localPhotos || [];
+    let thumbs = "";
+    if (rec.uploading && locals.length) {
+      thumbs = locals.map(function (url) { return '<img alt="" src="' + esc(url) + '">'; }).join("");
+    } else {
+      thumbs = photos.map(function (p) {
+        return '<a href="' + esc(p.webViewLink || "#") + '" target="_blank" rel="noopener" data-photo="' + esc(p.id || "") + '"><img alt="" data-photo-img="' + esc(p.id || "") + '"></a>';
+      }).join("");
+    }
+    return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
+      esc((rec.eqLabel || "") + (rec.taskName ? " · " + rec.taskName : "")) + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
+      (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
+      (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
+      (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
+      '<button type="button" class="btn-del" data-del-progress="' + esc(rec.id) + '">刪除</button></article>';
   }
 
   function renderIssueForm() {
@@ -606,6 +692,60 @@
     }).then(render);
   }
 
+  function addProgress() {
+    const textEl = document.querySelector("[data-progress-text]");
+    const text = ((textEl && textEl.value) || "").trim();
+    if (!text && !state.draftFiles.length) {
+      toast("請填進度說明或加上照片");
+      return;
+    }
+    const eq = eqById(state.eqId);
+    const task = taskByKey(state.taskKey);
+    if (!eq || !task) return;
+    const rec = {
+      id: "prg-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8),
+      at: taiwanNow(),
+      eqKey: eq.id,
+      eqLabel: eqLabel(eq),
+      taskKey: task.key,
+      taskName: task.name,
+      text: text,
+      photos: [],
+      by: TrackCloud.accountEmail(),
+      uploading: state.draftFiles.length > 0,
+      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); })
+    };
+    const files = state.draftFiles.slice();
+    state.progressText = "";
+    state.draftFiles = [];
+    if (!Array.isArray(state.data.progressRecords)) state.data.progressRecords = [];
+    state.data.progressRecords.push(rec);
+    saveLocal();
+    render();
+    const uploads = files.map(function (file) {
+      return TrackCloud.uploadPhoto(state.project, file, rec.eqLabel + "_" + rec.taskName).then(function (p) {
+        rec.photos.push(p);
+      });
+    });
+    Promise.all(uploads).then(function () {
+      rec.uploading = false;
+      rec.localPhotos = [];
+      return persist("已新增進度記錄");
+    }).catch(function (e) {
+      rec.uploading = false;
+      rec.uploadError = e.message || String(e);
+      saveLocal();
+      toast("記錄已留下，照片上傳失敗");
+    }).then(render);
+  }
+
+  function speechTarget() {
+    if (document.querySelector("[data-progress-text]")) {
+      return { key: "progressText", selector: "[data-progress-text]" };
+    }
+    return { key: "issueText", selector: "[data-issue-text]" };
+  }
+
   function toggleSpeech() {
     if (state.speech) {
       try { state.speech.stop(); } catch (e) {}
@@ -615,18 +755,19 @@
     }
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Ctor) { toast("此瀏覽器不支援錄音轉文字，請用 Chrome"); return; }
+    const target = speechTarget();
     const rec = new Ctor();
     state.speech = rec;
     rec.lang = "zh-TW";
     rec.continuous = true;
     rec.interimResults = true;
-    const base = state.issueText || "";
+    const base = state[target.key] || "";
     rec.onresult = function (ev) {
       let said = "";
       for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
-      state.issueText = (base ? base + " " : "") + said;
-      const el = document.querySelector("[data-issue-text]");
-      if (el) el.value = state.issueText;
+      state[target.key] = (base ? base + " " : "") + said;
+      const el = document.querySelector(target.selector);
+      if (el) el.value = state[target.key];
     };
     rec.onend = function () { state.speech = null; render(); };
     rec.onerror = function () { state.speech = null; render(); };
@@ -655,11 +796,21 @@
     if (t.hasAttribute("data-tab")) {
       state.tab = t.getAttribute("data-tab");
       state.eqId = "";
+      state.taskKey = "";
+      state.draftFiles = [];
       render();
       return;
     }
-    if (t.hasAttribute("data-eq")) { state.eqId = t.getAttribute("data-eq"); render(); return; }
-    if (t.hasAttribute("data-back")) { state.eqId = ""; render(); return; }
+    if (t.hasAttribute("data-eq")) { state.eqId = t.getAttribute("data-eq"); state.taskKey = ""; render(); return; }
+    if (t.hasAttribute("data-task")) {
+      state.taskKey = t.getAttribute("data-task");
+      state.progressText = "";
+      state.draftFiles = [];
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-back-eq")) { state.taskKey = ""; state.draftFiles = []; render(); return; }
+    if (t.hasAttribute("data-back")) { state.eqId = ""; state.taskKey = ""; render(); return; }
     if (t.hasAttribute("data-toggle")) {
       const eq = eqById(state.eqId);
       if (!eq) return;
@@ -688,10 +839,18 @@
     }
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
     if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
+    if (t.hasAttribute("data-progress-save")) { addProgress(); return; }
     if (t.hasAttribute("data-del")) {
       const id = t.getAttribute("data-del");
       state.data.issueRecords = (state.data.issueRecords || []).filter(function (r) { return r.id !== id; });
       persist("已刪除記錄");
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-del-progress")) {
+      const id = t.getAttribute("data-del-progress");
+      state.data.progressRecords = (state.data.progressRecords || []).filter(function (r) { return r.id !== id; });
+      persist("已刪除進度記錄");
       render();
     }
   });
@@ -709,6 +868,7 @@
 
   document.body.addEventListener("input", function (ev) {
     if (ev.target.matches("[data-issue-text]")) state.issueText = ev.target.value || "";
+    if (ev.target.matches("[data-progress-text]")) state.progressText = ev.target.value || "";
   });
 
   if ("serviceWorker" in navigator) {

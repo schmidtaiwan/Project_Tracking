@@ -351,6 +351,15 @@
     return rows;
   }
 
+  function progressRows(payload) {
+    const rows = [["時間", "設備", "事項", "進度", "照片", "帳號"]];
+    ((payload && payload.progressRecords) || []).forEach(function (r) {
+      const photos = (r.photos || []).map(function (p) { return p.webViewLink || p.id || ""; }).join("\n");
+      rows.push([r.at || "", r.eqLabel || "", r.taskName || "", r.text || "", photos, r.by || ""]);
+    });
+    return rows;
+  }
+
   function ensureIndexId() {
     if (cachedIndexId) return Promise.resolve(cachedIndexId);
     const root = sharedRootId();
@@ -399,7 +408,7 @@
     return ensureProjectFolder(project).then(function (folderId) {
       return ensureSpreadsheet(folderId, sanitizeName(project && project.name) + "_專案追蹤");
     }).then(function (id) {
-      return ensureSheets(id, [cfg.sheetMeta || "_meta", cfg.sheetTrack || "設備事項", cfg.sheetIssues || "問題記錄"]);
+      return ensureSheets(id, [cfg.sheetMeta || "_meta", cfg.sheetTrack || "設備事項", cfg.sheetIssues || "問題記錄", cfg.sheetProgress || "進度記錄"]);
     }).then(function (id) {
       sheetIdByProject[key] = id;
       return id;
@@ -419,6 +428,8 @@
         return replaceValues(id, cfg.sheetTrack || "設備事項", trackRows(body));
       }).then(function () {
         return replaceValues(id, cfg.sheetIssues || "問題記錄", issueRows(body));
+      }).then(function () {
+        return replaceValues(id, cfg.sheetProgress || "進度記錄", progressRows(body));
       }).then(function () { return body; });
     });
   }

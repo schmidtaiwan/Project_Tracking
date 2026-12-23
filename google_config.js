@@ -19,6 +19,7 @@ window.GOOGLE_CONFIG = {
   sheetMeta: "_meta",
   sheetTrack: "設備事項",
   sheetIssues: "問題記錄",
+  sheetProgress: "進度記錄",
   photosFolder: "photos",
   storageMode: "sheets"
 };
