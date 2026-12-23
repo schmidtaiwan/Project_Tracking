@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=36">
-<link rel="icon" href="icon.svg?v=36" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=36" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=36">
+<link rel="manifest" href="manifest.webmanifest?v=37">
+<link rel="icon" href="icon.svg?v=37" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=37" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=37">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=36"></script>
-<script src="track_google_sync.js?v=36"></script>
-<script src="qrcode.js?v=36"></script>
+<script src="google_config.js?v=37"></script>
+<script src="track_google_sync.js?v=37"></script>
+<script src="qrcode.js?v=37"></script>
 <style>
   :root {
     --bg: #121214;
@@ -151,6 +151,8 @@
   .btn-photo { background: #182028; border-color: #2a4a5a; color: #7ec8f0; }
   .btn-photo.is-listening { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
   .photo-input { display: none !important; }
+  .resolution-status { display: flex; align-items: center; gap: 8px; padding: 12px 0; }
+  .resolution-status input { width: 20px; height: 20px; }
   .issue-card { border-top: 1px solid var(--line); padding: 12px 0; }
   .issue-card:first-child { border-top: 0; }
   .when { font-weight: 700; color: var(--navy); }
@@ -392,7 +394,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 36;
+  const PAGE_BUILD = 37;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -434,6 +436,9 @@
     taskKey: "",
     issueEq: "",
     issueText: "",
+    issueEditorId: "",
+    issueResultDraft: "",
+    issueResolvedDraft: false,
     progressText: "",
     draftFiles: [],
     draftAudios: [],
@@ -840,7 +845,7 @@
   function roleNoteHtml() {
     let html = scanNoteHtml();
     if (!isIssueOnly()) return html;
-    return html + '<section class="card role-note"><strong>此帳號只能新增問題記錄與填寫進度</strong>' +
+    return html + '<section class="card role-note"><strong>此帳號可新增問題、填寫處理結果與進度</strong>' +
       '<p class="muted">不能修改工作項目、段別或其他設定，也不能刪除資料。</p></section>';
   }
 
@@ -1002,6 +1007,13 @@
     });
     base.tasks = unionTasks(base.equipment);
     base.issueRecords = appendNewRecords(base.issueRecords, local && local.issueRecords);
+    const localIssues = {};
+    ((local && local.issueRecords) || []).forEach(function (r) { if (r && r.id) localIssues[r.id] = r; });
+    base.issueRecords = base.issueRecords.map(function (r) {
+      const mine = localIssues[r.id];
+      if (!mine || !mine.resolutionAt || (Date.parse(mine.resolutionAt) || 0) <= (Date.parse(r.resolutionAt) || 0)) return r;
+      return Object.assign({}, r, { handlingResult: String(mine.handlingResult || ''), resolved: mine.resolved === true, resolutionAt: mine.resolutionAt, resolutionBy: mine.resolutionBy || '' });
+    });
     base.progressRecords = appendNewRecords(base.progressRecords, local && local.progressRecords);
     return base;
   }
@@ -1272,7 +1284,8 @@
         lastSeg = eq.seg;
       }
       const p = progressOf(eq);
-      const issueN = issuesForEq(eq).length;
+      const issueList = issuesForEq(eq);
+      const issueN = issueList.filter(function (r) { return r.resolved === true; }).length + "/" + issueList.length;
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label">' + equipmentIconHtml(eq) + '<span class="eq-name">' +
         esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span></span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
@@ -1310,7 +1323,7 @@
       (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" data-detail-bar style="width:' + eqPct(eq) + '%"></div></div>' +
-      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.length + "</p>";
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.filter(function (r) { return r.resolved === true; }).length + "/" + issues.length + "（已解決／全部）</p>";
     if (unitCount) html += '<p class="muted">以下設定套用全部 ' + unitCount + ' 台；單台進度請往下展開。</p>';
     if (!isProgressViewOnly()) {
       html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
@@ -1340,7 +1353,7 @@
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
-    app.innerHTML = html + settingsPopupHtml() + qrPopupHtml();
+    app.innerHTML = html + settingsPopupHtml() + qrPopupHtml() + issueEditorHtml();
     hydrateThumbs();
     hydrateAudio();
     paintQrCodes();
@@ -1410,7 +1423,41 @@
       audioHtml(rec) +
       (rec.uploading ? '<p class="muted">正在上傳照片或錄音…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
+      '<button type="button" class="task-btn' + (rec.resolved === true ? ' on' : '') + '" data-issue-open="' + esc(rec.id) + '"><span>' + (rec.resolved === true ? '已解決' : '未解決') + '</span><span>填寫處理結果</span></button>' +
+      (rec.handlingResult ? '<div class="text"><strong>處理結果：</strong>' + esc(rec.handlingResult) + '</div>' : '') +
+      (rec.resolutionAt ? '<p class="muted">處理更新：' + esc(formatTaiwanDateTime(rec.resolutionAt)) + ' · ' + esc(rec.resolutionBy || '') + '</p>' : '') +
       delIssueBtn(rec) + "</article>";
+  }
+
+  function editableIssue(id) {
+    const rec = ((state.data && state.data.issueRecords) || []).find(function (r) { return r.id === id; });
+    if (!rec || !state.loggedIn || (isScanLocked() && rec.eqKey !== state.scanEq)) return null;
+    return rec;
+  }
+
+  function issueEditorHtml() {
+    const rec = editableIssue(state.issueEditorId);
+    if (!rec) return '';
+    return '<div class="settings-pop" data-issue-editor-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="issueResultTitle">' +
+      '<div class="eq-head"><strong id="issueResultTitle">問題處理結果</strong><button type="button" class="btn" data-issue-editor-close>關閉</button></div>' +
+      '<p class="muted">' + esc(rec.eqLabel || '不指定設備') + '</p><div class="text">' + esc(rec.text || '') + '</div>' +
+      '<label for="issueResultText">處理結果</label><textarea id="issueResultText" data-issue-result placeholder="填寫原因、處理方式及結果">' + esc(state.issueResultDraft) + '</textarea>' +
+      '<label class="resolution-status"><input type="checkbox" data-issue-resolved' + (state.issueResolvedDraft ? ' checked' : '') + '> 已解決</label>' +
+      '<button type="button" class="btn-save" data-issue-result-save>更新處理結果</button></section></div>';
+  }
+
+  function saveIssueResult() {
+    const rec = editableIssue(state.issueEditorId);
+    if (!rec) return;
+    const result = state.issueResultDraft.trim();
+    if (state.issueResolvedDraft && !result) { toast('請填寫處理結果後再標記已解決'); return; }
+    rec.handlingResult = result;
+    rec.resolved = state.issueResolvedDraft;
+    rec.resolutionAt = new Date().toISOString();
+    rec.resolutionBy = currentEmail();
+    state.issueEditorId = '';
+    persist(rec.resolved ? '已記錄處理結果並標記已解決' : '已更新處理結果');
+    render();
   }
 
   function progressHtml(rec) {
@@ -1464,7 +1511,7 @@
       '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
       '<section class="card"><strong>歷史問題（全部 ' + history.length + ' 筆）</strong>' +
       (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + '</p>' : '') +
-      (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>';
+      (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>' + issueEditorHtml();
     hydrateThumbs();
     hydrateAudio();
   }
@@ -1540,6 +1587,7 @@
   function resetEquipmentIcons() {
     mediaGeneration++;
     state.iconUploading = "";
+    state.issueEditorId = "";
     equipmentIconUrls.forEach(function (url) { URL.revokeObjectURL(url); });
     equipmentIconUrls.clear(); equipmentIconPending.clear(); equipmentIconQueue = [];
     if (equipmentIconTimer) clearTimeout(equipmentIconTimer);
@@ -2123,6 +2171,7 @@
   }
 
   function navigateBack() {
+    if (state.issueEditorId) { state.issueEditorId = ""; render(); return; }
     if (state.settingsOpen || state.qrPopupEq) {
       state.settingsOpen = ''; state.qrPopupEq = ''; render(); return;
     }
@@ -2145,6 +2194,10 @@
   }
 
   document.body.addEventListener("click", function (ev) {
+    const issueClose = ev.target.closest('[data-issue-editor-close]');
+    if (issueClose && (ev.target === issueClose || issueClose.tagName === 'BUTTON')) {
+      state.issueEditorId = ''; render(); return;
+    }
     const qrClose = ev.target.closest("[data-qr-close]");
     if (qrClose && (ev.target === qrClose || qrClose.tagName === "BUTTON")) {
       state.qrPopupEq = "";
@@ -2159,6 +2212,13 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute('data-issue-open')) {
+      const rec = editableIssue(t.getAttribute('data-issue-open'));
+      if (!rec) return;
+      state.issueEditorId = rec.id; state.issueResultDraft = rec.handlingResult || ''; state.issueResolvedDraft = rec.resolved === true;
+      render(); return;
+    }
+    if (t.hasAttribute('data-issue-result-save')) { saveIssueResult(); return; }
     if (t.hasAttribute('data-equipment-camera') || t.hasAttribute('data-equipment-upload')) {
       if (!canEditStructure() || state.iconUploading) return;
       const input = document.querySelector(t.hasAttribute('data-equipment-camera') ? '[data-equipment-camera-input]' : '[data-equipment-upload-input]');
@@ -2226,6 +2286,7 @@
       return;
     }
     if (t.hasAttribute("data-tab")) {
+      state.issueEditorId = "";
       state.tab = t.getAttribute("data-tab");
       state.showQrSheet = false;
       state.qrPopupEq = "";
@@ -2388,6 +2449,7 @@
 
   document.body.addEventListener("change", function (ev) {
     const el = ev.target;
+    if (el.matches("[data-issue-resolved]")) { state.issueResolvedDraft = el.checked; return; }
     if (el.matches('[data-equipment-camera-input], [data-equipment-upload-input]')) {
       const file = el.files && el.files[0];
       const eq = eqById(el.getAttribute('data-icon-equipment'));
@@ -2405,6 +2467,7 @@
   });
 
   document.body.addEventListener("input", function (ev) {
+    if (ev.target.matches("[data-issue-result]")) state.issueResultDraft = ev.target.value || "";
     if (ev.target.matches("[data-issue-text]")) state.issueText = ev.target.value || "";
     if (ev.target.matches("[data-progress-text]")) state.progressText = ev.target.value || "";
     if (ev.target.matches("[data-global-task-name]")) state.globalTaskName = ev.target.value || "";
