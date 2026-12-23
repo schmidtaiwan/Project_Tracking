@@ -175,10 +175,13 @@
   }
 
   function driveSearch(query) {
-    const url = "https://www.googleapis.com/drive/v3/files?pageSize=100&corpora=allDrives&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name,mimeType,parents,createdTime,modifiedTime)&q=" + encodeURIComponent(query);
-    return apiFetch(url).then(function (res) { return readJson(res, "搜尋雲端檔案"); }).then(function (data) {
-      return data.files || [];
-    });
+    const base = "https://www.googleapis.com/drive/v3/files?pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name,mimeType,parents,createdTime,modifiedTime)&q=" + encodeURIComponent(query);
+    function run(extra) {
+      return apiFetch(base + extra).then(function (res) { return readJson(res, "搜尋雲端檔案"); }).then(function (data) {
+        return data.files || [];
+      });
+    }
+    return run("&corpora=allDrives").catch(function () { return run(""); });
   }
 
   function createDriveFile(meta) {
@@ -544,23 +547,77 @@
 
   function issuesFromPayload(payload) {
     if (!payload || typeof payload !== "object") return null;
-    return Array.isArray(payload.issueRecords) ? payload.issueRecords : [];
+    return Array.isArray(payload.issueRecords) ? payload.issueRecords : null;
+  }
+
+  function isR02Project(id, name) {
+    const label = String(name || "").replace(/\s+/g, "").toUpperCase();
+    return label === "VIVOR02" || label.indexOf("VIVO") >= 0 && label.indexOf("R02") >= 0;
+  }
+
+  function readIssuesFromSpreadsheet(spreadsheetId) {
+    if (!spreadsheetId) return Promise.resolve(null);
+    return readValues(spreadsheetId, quoteSheet("_meta") + "!A:B", true).then(function (rows) {
+      return issuesFromPayload(metaToPayload(rows));
+    }).catch(function () { return null; });
+  }
+
+  function readIssuesFromFolderJson(folderId) {
+    if (!folderId) return Promise.resolve(null);
+    return findChild(folderId, "line_data.json").then(function (file) {
+      if (!file) return null;
+      return downloadJsonFile(file.id).then(issuesFromPayload).catch(function () { return null; });
+    }).catch(function () { return null; });
+  }
+
+  function collectLineSources() {
+    const root = sharedRootId();
+    if (!root) return Promise.reject(new Error("尚未設定共用雲端資料夾"));
+    const sources = [];
+    function add(spreadsheetId, folderId) {
+      if (!spreadsheetId && !folderId) return;
+      const key = (spreadsheetId || "") + "|" + (folderId || "");
+      if (sources.some(function (s) { return s.key === key; })) return;
+      sources.push({ key: key, spreadsheetId: spreadsheetId || "", folderId: folderId || "" });
+    }
+    return findChild(root, "架線進度_專案索引", "application/vnd.google-apps.spreadsheet").then(function (index) {
+      if (!index) return null;
+      return readValues(index.id, quoteSheet("projects") + "!A:I", true);
+    }).catch(function () { return []; }).then(function (rows) {
+      (rows || []).slice(1).forEach(function (r) {
+        const id = String((r && r[1]) || "").trim();
+        const name = String((r && r[2]) || "").trim();
+        if (!isR02Project(id, name)) return;
+        add(String((r && r[4]) || "").trim(), String((r && r[5]) || "").trim());
+      });
+      return findChild(root, "VIVO R02", "application/vnd.google-apps.folder");
+    }).then(function (folder) {
+      if (!folder) return sources;
+      add("", folder.id);
+      return driveSearch("'" + q(folder.id) + "' in parents and trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet'").then(function (files) {
+        (files || []).forEach(function (file) {
+          if (String(file.name || "").indexOf("架線進度") >= 0) add(file.id, folder.id);
+        });
+        return sources;
+      });
+    });
   }
 
   function loadLineProgressIssues() {
-    return resolveLineProgressSource().then(function (src) {
-      return readValues(src.spreadsheetId, quoteSheet("_meta") + "!A:B", true).then(function (rows) {
-        const parsed = issuesFromPayload(metaToPayload(rows));
-        if (parsed) return parsed;
-        if (!src.folderId) throw new Error("專案管家試算表沒有可讀的問題記錄");
-        return findChild(src.folderId, "line_data.json").then(function (file) {
-          if (!file) throw new Error("專案管家試算表沒有可讀的問題記錄");
-          return downloadJsonFile(file.id).then(function (payload) {
-            const fromJson = issuesFromPayload(payload);
-            if (!fromJson) throw new Error("專案管家備份檔沒有問題記錄");
-            return fromJson;
+    return collectLineSources().then(function (sources) {
+      if (!sources.length) throw new Error("找不到專案管家的 VIVO R02");
+      return sources.reduce(function (chain, src) {
+        return chain.then(function (best) {
+          return readIssuesFromSpreadsheet(src.spreadsheetId).then(function (fromSheet) {
+            const sheetBest = (fromSheet && fromSheet.length > best.length) ? fromSheet : best;
+            if (fromSheet && fromSheet.length) return sheetBest;
+            return readIssuesFromFolderJson(src.folderId).then(function (fromJson) {
+              return (fromJson && fromJson.length > sheetBest.length) ? fromJson : sheetBest;
+            });
           });
         });
+      }, Promise.resolve([])).then(function (records) {
+        return records;
       });
     });
   }
@@ -636,48 +693,53 @@
   }
 
   function importLineIssues(project, existingRecords) {
-    const existing = Array.isArray(existingRecords) ? existingRecords : [];
-    const byId = {};
-    existing.forEach(function (r) { if (r && r.id) byId[r.id] = r; });
     return loadLineProgressIssues().then(function (records) {
-      return ensurePhotosFolder(project).then(function (folderId) {
-        return records.reduce(function (chain, rec, recIndex) {
-          return chain.then(function (out) {
-            if (!rec) return out;
-            const sourceId = String(rec.id || ("row-" + recIndex + "-" + String(rec.at || "")));
-            const destId = "lp-" + sourceId;
-            const prev = byId[destId];
-            const photos = Array.isArray(rec.photos) ? rec.photos : [];
-            const already = prev && photos.every(function (photo) {
-              return !photo || !photo.id || photoAlreadyCopied(prev.photos, photo.id);
-            }) && (!photos.length || ((prev.photos || []).length >= photos.filter(function (p) { return p && p.id; }).length));
-            if (already) {
-              out.push(prev);
-              return out;
-            }
-            return photos.reduce(function (photoChain, photo, index) {
-              return photoChain.then(function (copied) {
-                const name = "line_" + sourceId.replace(/[^\w.-]+/g, "_").slice(0, 40) + "_" + (index + 1) + ".jpg";
-                return copyIssuePhoto(photo, folderId, name, prev && prev.photos).then(function (file) {
-                  if (file) copied.push(file);
-                  return copied;
-                });
-              });
-            }, Promise.resolve([])).then(function (copiedPhotos) {
-              out.push({
-                id: sourceId,
-                at: rec.at || "",
-                eqKey: rec.eqKey || "",
-                eqLabel: rec.eqLabel || "",
-                text: rec.text || "",
-                photos: copiedPhotos,
-                by: rec.by || (prev && prev.by) || ""
-              });
-              return out;
-            });
+      return (records || []).map(function (rec, recIndex) {
+        if (!rec) return null;
+        const sourceId = String(rec.id || ("row-" + recIndex + "-" + String(rec.at || "")));
+        return {
+          id: sourceId,
+          at: rec.at || "",
+          eqKey: rec.eqKey || "",
+          eqLabel: rec.eqLabel || "",
+          text: rec.text || "",
+          photos: Array.isArray(rec.photos) ? rec.photos : [],
+          by: rec.by || ""
+        };
+      }).filter(Boolean);
+    });
+  }
+
+  function copyLineIssuePhotos(project, records) {
+    const existing = Array.isArray(records) ? records : [];
+    return ensurePhotosFolder(project).then(function (folderId) {
+      return existing.reduce(function (chain, rec) {
+        return chain.then(function (out) {
+          if (!rec) return out;
+          const photos = Array.isArray(rec.photos) ? rec.photos : [];
+          const needsCopy = photos.some(function (photo) {
+            return photo && photo.id && !(photo.sourceId && photo.id !== photo.sourceId);
           });
-        }, Promise.resolve([]));
-      });
+          if (!needsCopy) {
+            out.push(rec);
+            return out;
+          }
+          const sourceId = String(rec.id || "issue").replace(/^lp-/, "");
+          return photos.reduce(function (photoChain, photo, index) {
+            return photoChain.then(function (copied) {
+              const name = "line_" + sourceId.replace(/[^\w.-]+/g, "_").slice(0, 40) + "_" + (index + 1) + ".jpg";
+              const sourcePhoto = photo && photo.sourceId ? { id: photo.sourceId, name: photo.name, webViewLink: photo.webViewLink } : photo;
+              return copyIssuePhoto(sourcePhoto, folderId, name, photos).then(function (file) {
+                if (file) copied.push(file);
+                return copied;
+              });
+            });
+          }, Promise.resolve([])).then(function (copiedPhotos) {
+            out.push(Object.assign({}, rec, { photos: copiedPhotos }));
+            return out;
+          });
+        });
+      }, Promise.resolve([]));
     });
   }
 
@@ -692,6 +754,7 @@
     saveProject: saveProject,
     uploadPhoto: uploadPhoto,
     downloadPhotoBlob: downloadPhotoBlob,
-    importLineIssues: importLineIssues
+    importLineIssues: importLineIssues,
+    copyLineIssuePhotos: copyLineIssuePhotos
   };
 })(window);
