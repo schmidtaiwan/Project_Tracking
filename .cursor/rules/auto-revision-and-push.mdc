@@ -10,7 +10,7 @@ alwaysApply: true
 每次完成功能或畫面變更後，同一回合做完，不要等使用者再叫推上去：
 
 1. 讀 `index.html` 的 `PAGE_BUILD`，加 1。把 `PAGE_DATE` 改成當天 `YYYY-MM-DD`。
-2. `index.html` 裡 js 的 `?v=` 改成同一個數字。帳號下方顯示「版次N」，專案資訊視窗與登入畫面顯示「版次 N (日期)」。
+2. `index.html` 裡 js 的 `?v=` 改成同一個數字。帳號下方不顯示版次，專案資訊視窗與登入畫面顯示「版次 N (日期)」。
 3. 同步改 `version.json` 的 `build`、`date`（給線上新版通知用）。
 4. `sw.js` 的 `CACHE` 改成 `project-tracking-vN`，N 與 `PAGE_BUILD` 相同。
 5. `git add` 這次相關檔，commit，然後 `git push origin main`。

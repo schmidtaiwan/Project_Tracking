@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=43">
-<link rel="icon" href="icon.svg?v=43" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=43" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=43">
+<link rel="manifest" href="manifest.webmanifest?v=44">
+<link rel="icon" href="icon.svg?v=44" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=44" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=44">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=43"></script>
-<script src="track_google_sync.js?v=43"></script>
-<script src="qrcode.js?v=43"></script>
+<script src="google_config.js?v=44"></script>
+<script src="track_google_sync.js?v=44"></script>
+<script src="qrcode.js?v=44"></script>
 <style>
   :root {
     --bg: #121214;
@@ -328,7 +328,7 @@
     body.has-tabs {
       height: 100dvh; min-height: 0; overflow: hidden;
       padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
-      display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 8fr) minmax(0, 1fr);
+      display: grid; grid-template-rows: minmax(0, .7fr) minmax(0, 8.6fr) minmax(0, .7fr);
     }
     body.has-tabs header.top {
       grid-row: 1; position: relative; top: auto; min-height: 0; height: 100%;
@@ -353,7 +353,7 @@
     }
     body.has-tabs nav.tabs button { min-height: 0; }
     body.has-tabs .install-app {
-      bottom: calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 10 + env(safe-area-inset-bottom, 0px) + 8px);
+      bottom: calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * .07 + env(safe-area-inset-bottom, 0px) + 8px);
     }
   }
 </style>
@@ -370,7 +370,7 @@
       <img id="accountAvatar" class="account-avatar" alt="" width="40" height="40" referrerpolicy="no-referrer" hidden>
       <span id="accountAvatarFallback" class="account-avatar-fallback" aria-hidden="true">G</span>
     </button>
-      <p class="page-ver" id="pageVer">版次 —</p>
+      <p class="page-ver" id="pageVer" hidden>版次 —</p>
     </div>
   </div>
 </header>
@@ -399,7 +399,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 43;
+  const PAGE_BUILD = 44;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
