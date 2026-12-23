@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=15">
-<link rel="icon" href="icon.svg?v=15" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=15" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=15">
+<link rel="manifest" href="manifest.webmanifest?v=16">
+<link rel="icon" href="icon.svg?v=16" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=16" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=16">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=15"></script>
-<script src="track_google_sync.js?v=15"></script>
-<script src="qrcode.js?v=15"></script>
+<script src="google_config.js?v=16"></script>
+<script src="track_google_sync.js?v=16"></script>
+<script src="qrcode.js?v=16"></script>
 <style>
   :root {
     --bg: #121214;
@@ -92,11 +92,22 @@
     border: 1px solid #2a4a5a; border-radius: 18px; padding: 10px;
     margin: 14px 0; background: #16161a;
   }
+  .seg-head { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
   .seg-title {
-    margin: 0 0 8px; padding: 8px 12px; border-radius: 10px;
+    flex: 1; margin: 0; padding: 8px 12px; border-radius: 10px;
     font-size: 14px; font-weight: 700;
     background: #182028; color: #7ec8f0; border: 1px solid #2a4a5a;
   }
+  .task-edit { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .task-edit input, .seg-edit input {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; background: #28282e; color: var(--ink);
+  }
+  .task-edit .btn, .seg-head .btn { min-height: 40px; white-space: nowrap; flex: none; }
+  .task-manage { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  .task-manage b { font-size: 15px; }
+  .task-manage-actions { display: flex; gap: 6px; flex: none; }
+  .task-manage .btn, .seg-head .btn { min-height: 36px; padding: 6px 10px; font-size: 13px; }
   .eq-card { display: block; width: 100%; text-align: left; border: 0; margin-bottom: 8px; }
   .seg-group .eq-card:last-child { margin-bottom: 0; }
   .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
@@ -279,7 +290,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 15;
+  const PAGE_BUILD = 16;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -324,6 +335,8 @@
     progressText: "",
     draftFiles: [],
     draftAudios: [],
+    globalTaskName: "",
+    eqTaskName: "",
     speech: null,
     recorder: null,
     recordChunks: [],
@@ -364,21 +377,70 @@
     }).format(new Date()).replace(" ", " ");
   }
 
-  function emptyDone() {
+  function defaultTasks() {
+    return TASKS.map(function (t) { return { key: t.key, name: t.name }; });
+  }
+
+  function normalizeTasks(list) {
+    const src = Array.isArray(list) && list.length ? list : defaultTasks();
+    const seen = {};
+    const out = [];
+    src.forEach(function (t) {
+      if (!t || !t.key || !t.name || seen[t.key]) return;
+      seen[t.key] = true;
+      out.push({ key: String(t.key), name: String(t.name) });
+    });
+    return out.length ? out : defaultTasks();
+  }
+
+  function tasksOf(eq) {
+    return normalizeTasks(eq && eq.tasks);
+  }
+
+  function globalTaskRows(equipment) {
+    const map = {};
+    const order = [];
+    (equipment || []).forEach(function (eq) {
+      tasksOf(eq).forEach(function (t) {
+        if (!map[t.key]) {
+          map[t.key] = { key: t.key, names: {} };
+          order.push(t.key);
+        }
+        map[t.key].names[t.name] = (map[t.key].names[t.name] || 0) + 1;
+      });
+    });
+    return order.map(function (key) {
+      const names = Object.keys(map[key].names).sort(function (a, b) {
+        return map[key].names[b] - map[key].names[a] || a.localeCompare(b, "zh-Hant");
+      });
+      return { key: key, name: names[0], mixed: names.length > 1 };
+    });
+  }
+
+  function unionTasks(equipment) {
+    const rows = globalTaskRows(equipment).map(function (row) {
+      return { key: row.key, name: row.name };
+    });
+    return rows.length ? rows : defaultTasks();
+  }
+
+  function doneForTasks(tasks, oldDone) {
     const done = {};
-    TASKS.forEach(function (t) { done[t.key] = false; });
+    (tasks || []).forEach(function (t) { done[t.key] = !!(oldDone && oldDone[t.key]); });
     return done;
   }
 
   function seedPayload() {
+    const equipment = R02_EQUIPMENT.map(function (eq) {
+      const tasks = defaultTasks();
+      return { id: eq.id, seg: eq.seg, name: eq.name, qty: eq.qty, tasks: tasks, done: doneForTasks(tasks) };
+    });
     return {
       schema: "project-tracking-v1",
       projectId: "vivo-r02",
       projectName: "VIVO R02",
-      tasks: TASKS,
-      equipment: R02_EQUIPMENT.map(function (eq) {
-        return { id: eq.id, seg: eq.seg, name: eq.name, qty: eq.qty, done: emptyDone() };
-      }),
+      tasks: defaultTasks(),
+      equipment: equipment,
       issueRecords: [],
       progressRecords: []
     };
@@ -389,12 +451,20 @@
     if (!saved || typeof saved !== "object") return base;
     const byId = {};
     (saved.equipment || []).forEach(function (eq) { if (eq && eq.id) byId[eq.id] = eq; });
+    const fallback = normalizeTasks(saved.tasks);
     base.equipment = base.equipment.map(function (eq) {
       const old = byId[eq.id] || {};
-      const done = emptyDone();
-      TASKS.forEach(function (t) { done[t.key] = !!(old.done && old.done[t.key]); });
-      return Object.assign({}, eq, { done: done });
+      const tasks = normalizeTasks(old.tasks || fallback);
+      return {
+        id: eq.id,
+        seg: old.seg || eq.seg,
+        name: old.name || eq.name,
+        qty: old.qty || eq.qty,
+        tasks: tasks,
+        done: doneForTasks(tasks, old.done)
+      };
     });
+    base.tasks = unionTasks(base.equipment);
     base.issueRecords = Array.isArray(saved.issueRecords) ? saved.issueRecords : [];
     base.progressRecords = Array.isArray(saved.progressRecords) ? saved.progressRecords : [];
     base.savedAt = saved.savedAt || "";
@@ -426,8 +496,45 @@
     return [eq.seg, eq.name].filter(Boolean).join(" ");
   }
 
-  function taskByKey(key) {
-    return TASKS.find(function (t) { return t.key === key; }) || null;
+  function taskByKey(key, eq) {
+    return tasksOf(eq || eqById(state.eqId)).find(function (t) { return t.key === key; }) || null;
+  }
+
+  function canEditStructure() {
+    return !isIssueOnly() && !isScanLocked();
+  }
+
+  function askName(title, current) {
+    const next = window.prompt(title, current || "");
+    if (next == null) return "";
+    return String(next).trim();
+  }
+
+  function newTaskKey() {
+    return "task-" + Date.now().toString(36) + Math.random().toString(16).slice(2, 6);
+  }
+
+  function addTaskToEquipment(eq, name, key) {
+    if (!eq) return;
+    eq.tasks = tasksOf(eq);
+    if (!eq.done) eq.done = {};
+    const taskKey = key || newTaskKey();
+    if (eq.tasks.some(function (t) { return t.key === taskKey; })) return;
+    eq.tasks.push({ key: taskKey, name: name });
+    eq.done[taskKey] = false;
+  }
+
+  function renameTaskOnEquipment(eq, key, name) {
+    eq.tasks = tasksOf(eq);
+    eq.tasks.forEach(function (t) { if (t.key === key) t.name = name; });
+    (state.data.progressRecords || []).forEach(function (r) {
+      if (r && r.eqKey === eq.id && r.taskKey === key) r.taskName = name;
+    });
+  }
+
+  function deleteTaskOnEquipment(eq, key) {
+    eq.tasks = tasksOf(eq).filter(function (t) { return t.key !== key; });
+    if (eq.done) delete eq.done[key];
   }
 
   function todayKey() {
@@ -448,15 +555,20 @@
   }
 
   function progressOf(eq) {
-    const n = TASKS.filter(function (t) { return eq.done && eq.done[t.key]; }).length;
-    return { n: n, total: TASKS.length };
+    const tasks = tasksOf(eq);
+    const n = tasks.filter(function (t) { return eq.done && eq.done[t.key]; }).length;
+    return { n: n, total: tasks.length };
   }
 
   function overall() {
     const eqs = (state.data && state.data.equipment) || [];
     let n = 0;
-    eqs.forEach(function (eq) { n += progressOf(eq).n; });
-    const total = eqs.length * TASKS.length;
+    let total = 0;
+    eqs.forEach(function (eq) {
+      const p = progressOf(eq);
+      n += p.n;
+      total += p.total;
+    });
     return { n: n, total: total, pct: total ? Math.round(n * 100 / total) : 0 };
   }
 
@@ -562,6 +674,7 @@
   }
 
   function persist(msg) {
+    if (state.data) state.data.tasks = unionTasks(state.data.equipment);
     saveLocal();
     if (!window.TrackCloud || !state.loggedIn) return Promise.resolve();
     state.saving = true;
@@ -799,23 +912,36 @@
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
-      '<p class="muted" style="margin:10px 0 0">每台設備追蹤：機構調校、動作測試、ATS測試、產品測試。</p>' +
+      '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。可統一新增全部設備，也可點進單台新增或修改。</p>' +
       (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
     html = roleNoteHtml() + html;
+    if (canEditStructure()) {
+      html += '<section class="card"><strong>全部設備的工作項目</strong>' +
+        '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
+      globalTaskRows(state.data.equipment).forEach(function (t) {
+        html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
+          '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
+          '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
+      });
+      html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
+        esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
+    }
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
         if (lastSeg) html += "</section>";
-        html += '<section class="seg-group"><div class="seg-title">' + esc(eq.seg) + "</div>";
+        html += '<section class="seg-group"><div class="seg-head"><div class="seg-title">' + esc(eq.seg) + "</div>" +
+          (canEditStructure() ? '<button type="button" class="btn" data-rename-seg="' + esc(eq.seg) + '">修改段別</button>' : "") +
+          "</div>";
         lastSeg = eq.seg;
       }
       const p = progressOf(eq);
       const issueN = issuesForEq(eq).length;
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-name">' +
         esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
-        TASKS.map(function (t) {
-          return '<span class="pill' + (eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
+        tasksOf(eq).map(function (t) {
+          return '<span class="pill' + (eq.done && eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
@@ -836,12 +962,23 @@
         qrImgHtml(eq.id, 180) +
         '<p class="muted">掃描後登入，會直接進入這台的問題記錄。</p></section>';
     }
-    TASKS.forEach(function (t) {
-      const on = !!eq.done[t.key];
+    tasksOf(eq).forEach(function (t) {
+      const on = !!(eq.done && eq.done[t.key]);
       const n = todayProgressCount(eq.id, t.key);
       html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
         esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
+    if (canEditStructure()) {
+      html += '<section class="card"><strong>這台的工作項目</strong>' +
+        '<p class="muted">只改這一台。新增、改名或刪除不會影響其他設備。</p>';
+      tasksOf(eq).forEach(function (t) {
+        html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
+          '<button type="button" class="btn" data-eq-rename="' + esc(t.key) + '">改名</button>' +
+          '<button type="button" class="btn" data-eq-del="' + esc(t.key) + '">刪除</button></span></div>';
+      });
+      html += '<div class="task-edit"><input id="eqTaskName" data-eq-task-name placeholder="新增這台的項目" value="' +
+        esc(state.eqTaskName) + '"><button type="button" class="btn" data-eq-task-add>新增到這台</button></div></section>';
+    }
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
@@ -855,7 +992,7 @@
     const eq = eqById(state.eqId);
     const task = taskByKey(state.taskKey);
     if (!eq || !task) { state.taskKey = ""; return renderEqDetail(); }
-    const on = !!eq.done[task.key];
+    const on = !!(eq.done && eq.done[task.key]);
     const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
     const today = todayKey();
     const all = progressRecordsFor(eq.id, task.key).slice().reverse();
@@ -1397,6 +1534,106 @@
     });
   }
 
+  function readNamedInput(selector, fallback) {
+    const el = document.querySelector(selector);
+    return String((el ? el.value : fallback) || "").trim();
+  }
+
+  function nameTakenOn(eq, name, exceptKey) {
+    return tasksOf(eq).some(function (t) { return t.name === name && t.key !== exceptKey; });
+  }
+
+  function editStructure(t) {
+    if (!canEditStructure()) {
+      toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看");
+      return;
+    }
+    const eqs = (state.data && state.data.equipment) || [];
+    if (t.hasAttribute("data-rename-seg")) {
+      const oldName = t.getAttribute("data-rename-seg") || "";
+      const next = askName("修改段別名稱", oldName);
+      if (!next || next === oldName) return;
+      if (eqs.some(function (eq) { return eq.seg === next; })) { toast("已有這個段別"); return; }
+      eqs.forEach(function (eq) { if (eq.seg === oldName) eq.seg = next; });
+      persist("已修改段別");
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-global-add")) {
+      const name = readNamedInput("[data-global-task-name]", state.globalTaskName);
+      if (!name) { toast("請輸入項目名稱"); return; }
+      if (eqs.length && eqs.every(function (eq) { return nameTakenOn(eq, name); })) {
+        toast("每一台都已有這個項目");
+        return;
+      }
+      const key = newTaskKey();
+      eqs.forEach(function (eq) {
+        if (!nameTakenOn(eq, name)) addTaskToEquipment(eq, name, key);
+      });
+      state.globalTaskName = "";
+      persist("已統一新增 " + name);
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-global-rename")) {
+      const key = t.getAttribute("data-global-rename");
+      const current = unionTasks(eqs).find(function (task) { return task.key === key; });
+      const next = askName("修改全部設備的項目名稱", current ? current.name : "");
+      if (!next || (current && next === current.name)) return;
+      if (eqs.some(function (eq) { return nameTakenOn(eq, next, key); })) { toast("已有這個項目"); return; }
+      eqs.forEach(function (eq) {
+        if (tasksOf(eq).some(function (task) { return task.key === key; })) renameTaskOnEquipment(eq, key, next);
+      });
+      persist("已修改項目名稱");
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-global-del")) {
+      const key = t.getAttribute("data-global-del");
+      const current = unionTasks(eqs).find(function (task) { return task.key === key; });
+      if (eqs.some(function (eq) {
+        return tasksOf(eq).some(function (task) { return task.key === key; }) && tasksOf(eq).length <= 1;
+      })) { toast("至少保留一個項目"); return; }
+      if (!window.confirm("刪除全部設備的「" + (current ? current.name : "此項目") + "」？已記錄的進度會保留。")) return;
+      eqs.forEach(function (eq) { deleteTaskOnEquipment(eq, key); });
+      persist("已刪除項目");
+      render();
+      return;
+    }
+    const eq = eqById(state.eqId);
+    if (!eq) return;
+    if (t.hasAttribute("data-eq-task-add")) {
+      const name = readNamedInput("[data-eq-task-name]", state.eqTaskName);
+      if (!name) { toast("請輸入項目名稱"); return; }
+      if (nameTakenOn(eq, name)) { toast("這台已有這個項目"); return; }
+      addTaskToEquipment(eq, name);
+      state.eqTaskName = "";
+      persist("已新增 " + name);
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-eq-rename")) {
+      const key = t.getAttribute("data-eq-rename");
+      const current = tasksOf(eq).find(function (task) { return task.key === key; });
+      const next = askName("修改這台的項目名稱", current ? current.name : "");
+      if (!next || (current && next === current.name)) return;
+      if (nameTakenOn(eq, next, key)) { toast("這台已有這個項目"); return; }
+      renameTaskOnEquipment(eq, key, next);
+      persist("已修改項目名稱");
+      render();
+      return;
+    }
+    if (t.hasAttribute("data-eq-del")) {
+      const key = t.getAttribute("data-eq-del");
+      const current = tasksOf(eq).find(function (task) { return task.key === key; });
+      if (tasksOf(eq).length <= 1) { toast("至少保留一個項目"); return; }
+      if (!window.confirm("刪除這台的「" + (current ? current.name : "此項目") + "」？已記錄的進度會保留。")) return;
+      deleteTaskOnEquipment(eq, key);
+      persist("已刪除項目");
+      render();
+    }
+  }
+
   document.body.addEventListener("click", function (ev) {
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
@@ -1435,6 +1672,12 @@
     if (t.hasAttribute("data-show-qr")) { state.showQrSheet = true; state.tab = "progress"; render(); return; }
     if (t.hasAttribute("data-back-qr")) { state.showQrSheet = false; render(); return; }
     if (t.hasAttribute("data-print-qr")) { window.print(); return; }
+    if (t.hasAttribute("data-rename-seg") || t.hasAttribute("data-global-add") || t.hasAttribute("data-global-rename") ||
+        t.hasAttribute("data-global-del") || t.hasAttribute("data-eq-task-add") || t.hasAttribute("data-eq-rename") ||
+        t.hasAttribute("data-eq-del")) {
+      editStructure(t);
+      return;
+    }
     if (t.hasAttribute("data-eq")) {
       if (isScanLocked() && t.getAttribute("data-eq") !== state.scanEq) return;
       state.eqId = t.getAttribute("data-eq");
@@ -1462,6 +1705,7 @@
       const eq = eqById(state.eqId);
       if (!eq) return;
       const key = t.getAttribute("data-toggle");
+      if (!eq.done) eq.done = {};
       eq.done[key] = !eq.done[key];
       persist("已更新 " + eq.name);
       render();
@@ -1522,6 +1766,8 @@
   document.body.addEventListener("input", function (ev) {
     if (ev.target.matches("[data-issue-text]")) state.issueText = ev.target.value || "";
     if (ev.target.matches("[data-progress-text]")) state.progressText = ev.target.value || "";
+    if (ev.target.matches("[data-global-task-name]")) state.globalTaskName = ev.target.value || "";
+    if (ev.target.matches("[data-eq-task-name]")) state.eqTaskName = ev.target.value || "";
   });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

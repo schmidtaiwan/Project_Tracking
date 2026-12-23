@@ -341,13 +341,32 @@
   }
 
   function trackRows(payload) {
-    const tasks = (payload && payload.tasks) || [];
+    const seen = {};
+    const tasks = [];
+    ((payload && payload.equipment) || []).forEach(function (eq) {
+      ((eq && eq.tasks) || (payload && payload.tasks) || []).forEach(function (t) {
+        if (!t || !t.key || !t.name) return;
+        if (!seen[t.key]) {
+          seen[t.key] = { key: t.key, names: {} };
+          tasks.push(seen[t.key]);
+        }
+        seen[t.key].names[t.name] = (seen[t.key].names[t.name] || 0) + 1;
+      });
+    });
+    tasks.forEach(function (row) {
+      const names = Object.keys(row.names).sort(function (a, b) { return row.names[b] - row.names[a]; });
+      row.name = names[0] || row.key;
+    });
+    if (!tasks.length) ((payload && payload.tasks) || []).forEach(function (t) { if (t && t.key) tasks.push(t); });
     const header = ["段", "設備", "數量"].concat(tasks.map(function (t) { return t.name; }));
     const rows = [header];
     ((payload && payload.equipment) || []).forEach(function (eq) {
+      const own = {};
+      ((eq && eq.tasks) || []).forEach(function (t) { if (t && t.key) own[t.key] = true; });
       const line = [eq.seg || "", eq.name || "", eq.qty || ""];
       tasks.forEach(function (t) {
-        line.push(eq.done && eq.done[t.key] ? "完成" : "未完成");
+        if (eq.tasks && !own[t.key]) line.push("");
+        else line.push(eq.done && eq.done[t.key] ? "完成" : "未完成");
       });
       rows.push(line);
     });
