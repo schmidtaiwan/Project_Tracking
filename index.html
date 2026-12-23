@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=20">
-<link rel="icon" href="icon.svg?v=20" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=20" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=20">
+<link rel="manifest" href="manifest.webmanifest?v=21">
+<link rel="icon" href="icon.svg?v=21" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=21" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=21">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=20"></script>
-<script src="track_google_sync.js?v=20"></script>
-<script src="qrcode.js?v=20"></script>
+<script src="google_config.js?v=21"></script>
+<script src="track_google_sync.js?v=21"></script>
+<script src="qrcode.js?v=21"></script>
 <style>
   :root {
     --bg: #121214;
@@ -106,7 +106,9 @@
   .task-edit .btn, .seg-head .btn { min-height: 40px; white-space: nowrap; flex: none; }
   .task-manage { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
   .task-manage b { font-size: 15px; }
-  .task-manage-actions { display: flex; gap: 6px; flex: none; }
+  .task-manage-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .task-manage { flex-wrap: wrap; }
+  .unit-card summary { cursor: pointer; padding: 12px 0; font-weight: bold; }
   .task-manage .btn, .seg-head .btn { min-height: 36px; padding: 6px 10px; font-size: 13px; }
   .eq-card { display: block; width: 100%; text-align: left; border: 0; margin-bottom: 8px; }
   .seg-group .eq-card:last-child { margin-bottom: 0; }
@@ -330,8 +332,8 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 20;
-  const PAGE_DATE = "2026-12-23";
+  const PAGE_BUILD = 21;
+  const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
   const TASKS = [
@@ -386,6 +388,8 @@
     showQrSheet: false,
     qrPopupEq: "",
     settingsOpen: "",
+    listScroll: 0,
+    expandedUnits: {},
     lineSyncNote: ""
   };
 
@@ -514,6 +518,43 @@
     return derivedPct(tasks, done);
   }
 
+  function unitsOf(eq) {
+    const count = Math.max(1, parseInt(eq.qty, 10) || 1);
+    if (count <= 1) return [];
+    if (!Array.isArray(eq.units)) eq.units = [];
+    const tasks = tasksOf(eq);
+    eq.units = Array.from({ length: count }, function (_, i) {
+      const old = eq.units[i] || { done: eq.done, pct: eq.pct };
+      return { done: doneForTasks(tasks, old.done), pct: clampPct(old.pct) };
+    });
+    return eq.units;
+  }
+
+  function syncUnits(eq) {
+    const units = unitsOf(eq);
+    if (!units.length) return;
+    eq.done = {};
+    tasksOf(eq).forEach(function (t) { eq.done[t.key] = units.every(function (u) { return u.done[t.key]; }); });
+    eq.pct = Math.round(units.reduce(function (sum, u) {
+      return sum + (u.pct != null ? u.pct : derivedPct(tasksOf(eq), u.done));
+    }, 0) / units.length);
+  }
+
+  function moveTask(list, key, direction) {
+    const i = list.findIndex(function (t) { return t.key === key; });
+    const j = i + direction;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const item = list.splice(i, 1)[0];
+    list.splice(j, 0, item);
+  }
+
+  function moveButtons(key, scope, i, count) {
+    return [-1, 1].map(function (dir) {
+      return '<button type="button" class="btn" data-move-task="' + esc(key) + '" data-move-scope="' + scope + '" data-direction="' + dir + '"' +
+        ((dir < 0 ? i === 0 : i === count - 1) ? ' disabled' : '') + '>' + (dir < 0 ? '上移' : '下移') + '</button>';
+    }).join('');
+  }
+
   function eqPct(eq) {
     const saved = clampPct(eq && eq.pct);
     if (saved != null) return saved;
@@ -552,9 +593,11 @@
         qty: old.qty || eq.qty,
         tasks: tasks,
         done: doneForTasks(tasks, old.done),
+        units: Array.isArray(old.units) ? old.units : null,
         pct: clampPct(old.pct)
       };
     });
+    base.equipment.forEach(syncUnits);
     base.tasks = unionTasks(base.equipment);
     base.issueRecords = Array.isArray(saved.issueRecords) ? saved.issueRecords : [];
     base.progressRecords = Array.isArray(saved.progressRecords) ? saved.progressRecords : [];
@@ -729,8 +772,10 @@
   function globalSettingsHtml() {
     let html = '<section class="card"><strong>全部設備的工作項目</strong>' +
       '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
-    globalTaskRows(state.data.equipment).forEach(function (t) {
+    const rows = globalTaskRows(state.data.equipment);
+    rows.forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
+        moveButtons(t.key, 'global', i, rows.length) +
         '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
         '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
     });
@@ -767,9 +812,10 @@
 
   function eqSettingsHtml(eq) {
     let html = '<section class="card"><strong>這台的工作項目</strong>' +
-      '<p class="muted">只改這一台。新增、改名或刪除不會影響其他設備。</p>';
-    tasksOf(eq).forEach(function (t) {
+      '<p class="muted">此設備群組的所有單台共用這份項目，可調整順序。</p>';
+    tasksOf(eq).forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
+        moveButtons(t.key, 'eq', i, tasksOf(eq).length) +
         '<button type="button" class="btn" data-eq-rename="' + esc(t.key) + '">改名</button>' +
         '<button type="button" class="btn" data-eq-del="' + esc(t.key) + '">刪除</button></span></div>';
     });
@@ -848,6 +894,7 @@
       if (!mine) return eq;
       const pct = clampPct(mine.pct);
       return Object.assign({}, eq, {
+        units: Array.isArray(mine.units) ? mine.units : eq.units,
         done: doneForTasks(eq.tasks, mine.done),
         pct: pct != null ? pct : eq.pct
       });
@@ -859,7 +906,7 @@
   }
 
   function persist(msg) {
-    if (state.data) state.data.tasks = unionTasks(state.data.equipment);
+    if (state.data) { state.data.equipment.forEach(syncUnits); state.data.tasks = unionTasks(state.data.equipment); }
     saveLocal();
     if (!window.TrackCloud || !state.loggedIn) return Promise.resolve();
     state.saving = true;
@@ -1130,6 +1177,7 @@
     const eq = eqById(state.eqId);
     if (!eq) { state.eqId = ""; return renderProgress(); }
     const p = progressOf(eq);
+    const unitCount = unitsOf(eq).length;
     const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + eqPct(eq) + '%</span>' +
@@ -1137,6 +1185,7 @@
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + eqPct(eq) + '%"></div></div>' +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.length + "</p>";
+    if (unitCount) html += '<p class="muted">以下設定套用全部 ' + unitCount + ' 台；單台進度請往下展開。</p>';
     if (!isProgressViewOnly()) {
       html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
         eqPct(eq) + '"><span class="muted">%</span><button type="button" class="btn" data-eq-pct-save>儲存進度</button></div>';
@@ -1148,6 +1197,20 @@
       html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
         esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
+    const units = unitsOf(eq);
+    if (units.length) {
+      html += '<section class="card"><strong>單台進度</strong><p class="muted">上方項目與進度套用全部 ' + units.length + ' 台；下方展開單台可獨立調整。群組進度為各台平均。</p>';
+      units.forEach(function (u, i) {
+        const pct = u.pct != null ? u.pct : derivedPct(tasksOf(eq), u.done);
+        html += '<details class="unit-card" data-unit-details="' + i + '"' + (state.expandedUnits[eq.id + ':' + i] ? ' open' : '') + '><summary>' + esc(eq.name) + ' 第 ' + (i + 1) + ' 台 · ' + pct + '%</summary>';
+        if (!isProgressViewOnly()) html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-unit-pct="' + i + '" value="' + pct + '"><span>%</span><button class="btn" type="button" data-unit-save="' + i + '">儲存進度</button></div>';
+        tasksOf(eq).forEach(function (t) {
+          html += '<button type="button" class="task-btn' + (u.done[t.key] ? ' on' : '') + '" data-unit-toggle="' + i + '" data-unit-task="' + esc(t.key) + '"' + (isProgressViewOnly() ? ' disabled' : '') + '><span>' + esc(t.name) + '</span><span>' + (u.done[t.key] ? '完成' : '未完成') + '</span></button>';
+        });
+        html += '</details>';
+      });
+      html += '</section>';
+    }
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
@@ -1824,12 +1887,49 @@
       render();
       return;
     }
+    if (t.hasAttribute("data-move-task")) {
+      if (!canEditStructure()) return;
+      const key = t.getAttribute('data-move-task');
+      const direction = Number(t.getAttribute('data-direction'));
+      if (t.getAttribute('data-move-scope') === 'global') {
+        const order = globalTaskRows(state.data.equipment);
+        moveTask(order, key, direction);
+        state.data.equipment.forEach(function (eq) {
+          eq.tasks = tasksOf(eq).sort(function (a, b) { return order.findIndex(function (t) { return t.key === a.key; }) - order.findIndex(function (t) { return t.key === b.key; }); });
+        });
+      } else {
+        const eq = eqById(state.eqId);
+        if (!eq) return;
+        eq.tasks = tasksOf(eq);
+        moveTask(eq.tasks, key, direction);
+      }
+      persist('已調整項目順序'); render(); return;
+    }
+    if (t.hasAttribute('data-unit-save') || t.hasAttribute('data-unit-toggle')) {
+      if (isProgressViewOnly()) return;
+      const eq = eqById(state.eqId);
+      if (!eq) return;
+      const index = Number(t.getAttribute(t.hasAttribute('data-unit-save') ? 'data-unit-save' : 'data-unit-toggle'));
+      const unit = unitsOf(eq)[index];
+      if (!unit) return;
+      if (t.hasAttribute('data-unit-save')) {
+        const input = document.querySelector('[data-unit-pct="' + index + '"]');
+        const pct = clampPct(input && input.value);
+        if (pct == null) { toast('請輸入 0 到 100 的進度'); return; }
+        unit.pct = pct;
+      } else {
+        const key = t.getAttribute('data-unit-task');
+        unit.done[key] = !unit.done[key]; unit.pct = null;
+      }
+      syncUnits(eq); persist('已更新第 ' + (index + 1) + ' 台進度'); render(); return;
+    }
     if (t.hasAttribute("data-eq-pct-save")) {
       if (isProgressViewOnly()) { toast("掃描後只能查看這台設備的進度"); return; }
       const eq = eqById(state.eqId);
       const input = document.querySelector("[data-eq-pct]");
       const pct = clampPct(input && input.value);
       if (!eq || pct == null) { toast("請輸入 0 到 100 的進度"); return; }
+      unitsOf(eq).forEach(function (u) { u.pct = pct; });
       eq.pct = pct;
       persist("已更新 " + eq.name + " 進度");
       render();
@@ -1886,6 +1986,7 @@
     }
     if (t.hasAttribute("data-eq")) {
       if (isScanLocked() && t.getAttribute("data-eq") !== state.scanEq) return;
+      state.listScroll = window.scrollY;
       state.eqId = t.getAttribute("data-eq");
       state.taskKey = "";
       state.settingsOpen = "";
@@ -1906,6 +2007,7 @@
       state.taskKey = "";
       state.settingsOpen = "";
       render();
+      window.scrollTo(0, state.listScroll);
       return;
     }
     if (t.hasAttribute("data-toggle")) {
@@ -1914,7 +2016,10 @@
       if (!eq) return;
       const key = t.getAttribute("data-toggle");
       if (!eq.done) eq.done = {};
-      eq.done[key] = !eq.done[key];
+      const next = !eq.done[key];
+      unitsOf(eq).forEach(function (u) { u.done[key] = next; u.pct = null; });
+      eq.done[key] = next;
+      eq.pct = null;
       persist("已更新 " + eq.name);
       render();
       return;
@@ -1959,6 +2064,10 @@
       render();
     }
   });
+
+  document.body.addEventListener('toggle', function (ev) {
+    if (ev.target.matches('[data-unit-details]')) state.expandedUnits[state.eqId + ':' + ev.target.getAttribute('data-unit-details')] = ev.target.open;
+  }, true);
 
   document.body.addEventListener("change", function (ev) {
     const el = ev.target;

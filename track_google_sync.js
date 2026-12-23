@@ -398,6 +398,13 @@
         else line.push(eq.done && eq.done[t.key] ? "完成" : "未完成");
       });
       rows.push(line);
+      (eq.units || []).forEach(function (unit, i) {
+        const ownTasks = eq.tasks || [];
+        const unitPct = unit.pct != null ? unit.pct : (ownTasks.length ? Math.round(ownTasks.filter(function (t) { return unit.done && unit.done[t.key]; }).length * 100 / ownTasks.length) : 0);
+        rows.push([eq.seg || '', (eq.name || '') + ' 第 ' + (i + 1) + ' 台', '1', String(unitPct)].concat(tasks.map(function (t) {
+          return own[t.key] ? (unit.done && unit.done[t.key] ? '完成' : '未完成') : '';
+        })));
+      });
     });
     return rows;
   }
