@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=25">
-<link rel="icon" href="icon.svg?v=25" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=25" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=25">
+<link rel="manifest" href="manifest.webmanifest?v=26">
+<link rel="icon" href="icon.svg?v=26" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=26" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=26">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=25"></script>
-<script src="track_google_sync.js?v=25"></script>
-<script src="qrcode.js?v=25"></script>
+<script src="google_config.js?v=26"></script>
+<script src="track_google_sync.js?v=26"></script>
+<script src="qrcode.js?v=26"></script>
 <style>
   :root {
     --bg: #121214;
@@ -296,6 +296,13 @@
     main { min-height: calc(100dvh - 120px); border-radius: 0 0 18px 18px; }
     nav.tabs { border-radius: 16px 16px 0 0; }
   }
+  body.login-view { min-height: 100dvh; display: flex; flex-direction: column; }
+  body.login-view main { flex: 1; min-height: 0; padding: 16px 20px; display: flex; }
+  .login-screen { flex: 1; display: grid; grid-template-rows: 1fr auto 1fr; width: 100%; text-align: center; }
+  .login-screen-hint { align-self: end; padding-bottom: 16px; }
+  .login-screen .login-primary { justify-self: center; width: min(280px, 100%); min-height: 100px; border-radius: 24px; font-size: 36px; letter-spacing: .15em; padding: 20px; cursor: pointer; }
+  .login-screen .login-primary:disabled { opacity: .45; cursor: default; }
+  .login-screen-footer { padding-top: 16px; }
 </style>
 </head>
 <body>
@@ -336,7 +343,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 25;
+  const PAGE_BUILD = 26;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -980,6 +987,7 @@
   }
 
   function renderTop() {
+    document.body.classList.toggle("login-view", !state.loggedIn);
     if (!state.loggedIn) {
       topSub.textContent = "請先登入 Google";
       btnAccount.hidden = true;
@@ -1114,13 +1122,14 @@
     renderTop();
     const scanEq = seedEqById(readScanEq());
     const scanHint = scanEq ? ("已掃描 " + scanEq.name + "。登入後會直接進入這台設備的問題記錄，進度只能查看。") : "";
-    app.innerHTML = '<div class="card login-gate"><h2>登入後繼續</h2>' +
-      (scanHint ? '<p class="muted">' + esc(scanHint) + "</p>" : "") +
-      '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
-      '<button type="button" class="btn-cloud" data-login' + (updateShown ? " disabled" : "") + '>登入 Google</button>' +
-      (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : "") +
-      '<p class="page-ver">' + esc(versionText()) + "</p></div>" +
-      installCardHtml();
+    app.innerHTML = '<section class="login-screen" aria-label="登入"><div class="login-screen-hint">' +
+      (scanHint ? '<p class="muted">' + esc(scanHint) + '</p>' : '') + '</div>' +
+      '<button type="button" class="btn-cloud login-primary" data-login' + (updateShown ? ' disabled' : '') + '>登入</button>' +
+      '<div class="login-screen-footer">' +
+      '<p class="muted">' + esc(msg || '使用 Google 帳號登入') + '</p>' +
+      (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : '') +
+      '<p class="page-ver">' + esc(versionText()) + '</p></div></section>';
+
   }
 
   function renderLoading(msg) {
