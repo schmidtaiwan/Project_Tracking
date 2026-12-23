@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=34">
-<link rel="icon" href="icon.svg?v=34" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=34" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=34">
+<link rel="manifest" href="manifest.webmanifest?v=35">
+<link rel="icon" href="icon.svg?v=35" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=35" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=35">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=34"></script>
-<script src="track_google_sync.js?v=34"></script>
-<script src="qrcode.js?v=34"></script>
+<script src="google_config.js?v=35"></script>
+<script src="track_google_sync.js?v=35"></script>
+<script src="qrcode.js?v=35"></script>
 <style>
   :root {
     --bg: #121214;
@@ -56,6 +56,9 @@
     border-bottom: 1px solid var(--line);
   }
   header.top h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  .account-summary { display: flex; flex-direction: column; align-items: flex-end; max-width: 60%; text-align: right; }
+  .account-summary #pageVer { font-size: 9px; line-height: 1.25; font-weight: 400; white-space: nowrap; margin-top: 4px; }
+  .account-summary .drive-quota { font-size: 10px; margin-top: 3px; }
   .top-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
   .top-sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
   .icon-btn {
@@ -322,14 +325,16 @@
   <div class="top-row">
     <div>
       <h1>專案追蹤</h1>
-      <p class="page-ver" id="pageVer">版次 —</p>
-      <p class="top-sub" id="topSub">請先登入 Google</p>
-      <p class="drive-quota" id="driveQuota" hidden aria-live="polite"></p>
+      <p class="top-sub" id="topSub" hidden>請先登入 Google</p>
     </div>
+    <div class="account-summary">
     <button type="button" class="account-btn" id="btnAccount" hidden aria-label="Gmail 帳號（點擊登出）">
       <img id="accountAvatar" class="account-avatar" alt="" width="40" height="40" referrerpolicy="no-referrer" hidden>
       <span id="accountAvatarFallback" class="account-avatar-fallback" aria-hidden="true">G</span>
     </button>
+      <p class="page-ver" id="pageVer">版次 —</p>
+      <p class="drive-quota" id="driveQuota" hidden aria-live="polite"></p>
+    </div>
   </div>
 </header>
 <main id="app"></main>
@@ -355,7 +360,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 34;
+  const PAGE_BUILD = 35;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
