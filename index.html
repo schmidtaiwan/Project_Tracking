@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=27">
-<link rel="icon" href="icon.svg?v=27" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=27" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=27">
+<link rel="manifest" href="manifest.webmanifest?v=28">
+<link rel="icon" href="icon.svg?v=28" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=28" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=28">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=27"></script>
-<script src="track_google_sync.js?v=27"></script>
-<script src="qrcode.js?v=27"></script>
+<script src="google_config.js?v=28"></script>
+<script src="track_google_sync.js?v=28"></script>
+<script src="qrcode.js?v=28"></script>
 <style>
   :root {
     --bg: #121214;
@@ -220,7 +220,7 @@
     border: 0; background: transparent; min-height: 52px; border-radius: 12px; color: var(--muted);
   }
   nav.tabs [data-nav-back] { display: flex; align-items: center; justify-content: center; }
-  nav.tabs button.on { background: var(--run); color: #121214; font-weight: 700; }
+  nav.tabs button.on, nav.tabs [data-nav-back] { background: var(--run); color: #121214; font-weight: 700; }
   .toast {
     position: fixed; left: 50%; top: calc(72px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
     background: #24242a; color: var(--ink); padding: 10px 14px; border-radius: 14px;
@@ -343,7 +343,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 27;
+  const PAGE_BUILD = 28;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
