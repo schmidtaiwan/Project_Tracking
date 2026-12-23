@@ -7,13 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#16324a">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png?v=3" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=3">
+<link rel="manifest" href="manifest.webmanifest?v=4">
+<link rel="icon" href="icon-192.png?v=4" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=4">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=3"></script>
-<script src="track_google_sync.js?v=3"></script>
+<script src="google_config.js?v=4"></script>
+<script src="track_google_sync.js?v=4"></script>
 <style>
   :root {
     --bg: #eef1f4;
@@ -141,6 +141,27 @@
   .update-card h2 { margin: 0 0 10px; font-size: 22px; }
   .update-card p { margin: 0 0 10px; line-height: 1.5; }
   .update-card .page-ver { color: var(--muted); margin-bottom: 16px; }
+  .install-app {
+    position: fixed; left: 12px; right: 12px; z-index: 35;
+    bottom: calc(12px + var(--safe-b));
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #16324a; color: #fff; border-radius: 16px;
+    padding: 12px; box-shadow: var(--shadow);
+  }
+  .install-app[hidden] { display: none !important; }
+  body.has-tabs .install-app { bottom: calc(72px + var(--safe-b)); }
+  body.has-install main { padding-bottom: calc(168px + var(--safe-b)); }
+  body.has-tabs.has-install main { padding-bottom: calc(228px + var(--safe-b)); }
+  .install-app span { flex: 1 1 160px; font-size: 14px; line-height: 1.4; }
+  .install-app button {
+    min-height: 44px; border: 0; border-radius: 12px; padding: 8px 12px;
+  }
+  .install-app [data-install-app] { background: #fff; color: #16324a; font-weight: 700; }
+  .install-app [data-install-dismiss] { background: transparent; color: #c5d4e0; }
+  .login-gate .btn-install {
+    width: 100%; margin-top: 8px; border: 1px solid var(--line);
+    background: #fff; color: var(--navy); font-weight: 700;
+  }
 </style>
 </head>
 <body>
@@ -160,6 +181,11 @@
   <button type="button" data-tab="issue">記錄</button>
   <button type="button" data-tab="list">問題</button>
 </nav>
+<div class="install-app" id="installApp" hidden>
+  <span id="installHint">安裝到手機，之後可從主畫面直接開啟</span>
+  <button type="button" data-install-app>安裝</button>
+  <button type="button" data-install-dismiss>以後再說</button>
+</div>
 <div class="toast" id="toast"></div>
 <div id="update-mask" class="update-mask" hidden>
   <div class="update-card" role="alertdialog" aria-labelledby="update-title" aria-describedby="update-text">
@@ -172,7 +198,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 3;
+  const PAGE_BUILD = 4;
   const PAGE_DATE = "2026-12-23";
   const TASKS = [
     { key: "mech", name: "機構調校" },
@@ -217,6 +243,8 @@
     speech: null,
     saving: false
   };
+
+  let deferredInstall = null;
 
   const app = document.getElementById("app");
   const tabs = document.getElementById("tabs");
@@ -364,12 +392,16 @@
       topSub.textContent = "請先登入 Google";
       btnAccount.hidden = true;
       tabs.classList.add("hidden");
+      document.body.classList.remove("has-tabs");
+      showInstallBar();
       return;
     }
     const email = TrackCloud.accountEmail();
     topSub.textContent = (state.project.name || "VIVO R02") + "　｜　" + email + (state.saving ? "　｜　同步中" : "");
     btnAccount.hidden = false;
     tabs.classList.remove("hidden");
+    document.body.classList.add("has-tabs");
+    showInstallBar();
     Array.prototype.forEach.call(tabs.querySelectorAll("button"), function (btn) {
       btn.classList.toggle("on", btn.getAttribute("data-tab") === state.tab);
     });
@@ -427,11 +459,78 @@
     updateTimer = setInterval(checkForUpdate, 60000);
   }
 
+  function isMobileInstallView() {
+    try {
+      if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return true;
+    } catch (e) {}
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  }
+
+  function isInstalledApp() {
+    try {
+      if (window.matchMedia("(display-mode: standalone)").matches) return true;
+      if (window.navigator.standalone) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function isIos() {
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  }
+
+  function installDismissed() {
+    try { return localStorage.getItem("track_install_dismiss") === "1"; } catch (e) { return false; }
+  }
+
+  function shouldOfferInstall() {
+    return isMobileInstallView() && !isInstalledApp() && !installDismissed();
+  }
+
+  function showInstallBar() {
+    const el = document.getElementById("installApp");
+    const hint = document.getElementById("installHint");
+    if (!el) return;
+    const show = shouldOfferInstall();
+    el.hidden = !show;
+    document.body.classList.toggle("has-install", show);
+    if (hint) {
+      hint.textContent = isIos()
+        ? "iPhone 請按「安裝」，再依提示加到主畫面"
+        : "安裝到手機，之後可從主畫面直接開啟";
+    }
+  }
+
+  function dismissInstall() {
+    try { localStorage.setItem("track_install_dismiss", "1"); } catch (e) {}
+    showInstallBar();
+    if (!state.loggedIn) renderLogin();
+  }
+
+  function installApp() {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      deferredInstall.userChoice.then(function (choice) {
+        deferredInstall = null;
+        if (choice && choice.outcome === "accepted") {
+          showInstallBar();
+          toast("已安裝到手機");
+        }
+      }).catch(function () {});
+      return;
+    }
+    if (isIos()) {
+      toast("請點下方分享按鈕，再選「加入主畫面」");
+      return;
+    }
+    toast("請點瀏覽器選單，再選「安裝應用程式」或「加到主畫面」");
+  }
+
   function renderLogin(msg) {
     renderTop();
     app.innerHTML = '<div class="card login-gate"><h2>登入後繼續</h2>' +
       '<p class="muted">' + esc(msg || "未登入時不顯示進度資料。請用與架線進度相同的 Google 帳號登入，資料會存到共用雲端硬碟。") + "</p>" +
       '<button type="button" class="btn-cloud" data-login' + (updateShown ? " disabled" : "") + '>登入 Google</button>' +
+      (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : "") +
       '<p class="page-ver">' + esc(versionText()) + "</p></div>";
   }
 
@@ -779,6 +878,8 @@
   document.body.addEventListener("click", function (ev) {
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute("data-install-app")) { installApp(); return; }
+    if (t.hasAttribute("data-install-dismiss")) { dismissInstall(); return; }
     if (t.id === "update-reload") {
       const url = new URL(location.href);
       url.searchParams.set("_v", String(Date.now()));
@@ -872,12 +973,26 @@
     if (ev.target.matches("[data-progress-text]")) state.progressText = ev.target.value || "";
   });
 
-  if ("serviceWorker" in navigator) {
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("./sw.js").catch(function () {});
   }
 
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    try { localStorage.removeItem("track_install_dismiss"); } catch (err) {}
+    showInstallBar();
+    if (!state.loggedIn) renderLogin();
+  });
+  window.addEventListener("appinstalled", function () {
+    deferredInstall = null;
+    showInstallBar();
+    toast("已安裝到手機");
+  });
+
   showVersion();
   watchUpdates();
+  showInstallBar();
   renderLogin();
 })();
 </script>
