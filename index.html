@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=23">
-<link rel="icon" href="icon.svg?v=23" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=23" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=23">
+<link rel="manifest" href="manifest.webmanifest?v=24">
+<link rel="icon" href="icon.svg?v=24" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=24" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=24">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=23"></script>
-<script src="track_google_sync.js?v=23"></script>
-<script src="qrcode.js?v=23"></script>
+<script src="google_config.js?v=24"></script>
+<script src="track_google_sync.js?v=24"></script>
+<script src="qrcode.js?v=24"></script>
 <style>
   :root {
     --bg: #121214;
@@ -334,7 +334,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 23;
+  const PAGE_BUILD = 24;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1193,15 +1193,15 @@
     const unitCount = unitsOf(eq).length;
     const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
-      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + eqPct(eq) + '%</span>' +
+      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span data-detail-pct>' + eqPct(eq) + '%</span>' +
       (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
-      '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + eqPct(eq) + '%"></div></div>' +
+      '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" data-detail-bar style="width:' + eqPct(eq) + '%"></div></div>' +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.length + "</p>";
     if (unitCount) html += '<p class="muted">以下設定套用全部 ' + unitCount + ' 台；單台進度請往下展開。</p>';
     if (!isProgressViewOnly()) {
       html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
-        eqPct(eq) + '"><span class="muted">%</span><button type="button" class="btn" data-eq-pct-save>儲存進度</button></div>';
+        eqPct(eq) + '" aria-label="設備進度百分比"><span class="muted">%</span></div>';
     }
     html += "</section>";
     tasksOf(eq).forEach(function (t) {
@@ -1215,8 +1215,8 @@
       html += '<section class="card"><strong>單台進度</strong><p class="muted">上方項目與進度套用全部 ' + units.length + ' 台；下方展開單台可獨立調整。群組進度為各台平均。</p>';
       units.forEach(function (u, i) {
         const pct = u.pct != null ? u.pct : derivedPct(tasksOf(eq), u.done);
-        html += '<details class="unit-card" data-unit-details="' + i + '"' + (state.expandedUnits[eq.id + ':' + i] ? ' open' : '') + '><summary>' + esc(eq.name) + ' 第 ' + (i + 1) + ' 台 · ' + pct + '%</summary>';
-        if (!isProgressViewOnly()) html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-unit-pct="' + i + '" value="' + pct + '"><span>%</span><button class="btn" type="button" data-unit-save="' + i + '">儲存進度</button></div>';
+        html += '<details class="unit-card" data-unit-details="' + i + '"' + (state.expandedUnits[eq.id + ':' + i] ? ' open' : '') + '><summary>' + esc(eq.name) + ' 第 ' + (i + 1) + ' 台 · <span data-unit-summary="' + i + '">' + pct + '%</span></summary>';
+        if (!isProgressViewOnly()) html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-unit-pct="' + i + '" value="' + pct + '" aria-label="第 ' + (i + 1) + ' 台進度百分比"><span>%</span></div>';
         tasksOf(eq).forEach(function (t) {
           html += '<button type="button" class="task-btn' + (u.done[t.key] ? ' on' : '') + '" data-unit-toggle="' + i + '" data-unit-task="' + esc(t.key) + '"' + (isProgressViewOnly() ? ' disabled' : '') + '><span>' + esc(t.name) + '</span><span>' + (u.done[t.key] ? '完成' : '未完成') + '</span></button>';
         });
@@ -1918,35 +1918,16 @@
       }
       persist('已調整項目順序'); render(); return;
     }
-    if (t.hasAttribute('data-unit-save') || t.hasAttribute('data-unit-toggle')) {
+    if (t.hasAttribute('data-unit-toggle')) {
       if (isProgressViewOnly()) return;
       const eq = eqById(state.eqId);
       if (!eq) return;
-      const index = Number(t.getAttribute(t.hasAttribute('data-unit-save') ? 'data-unit-save' : 'data-unit-toggle'));
+      const index = Number(t.getAttribute('data-unit-toggle'));
       const unit = unitsOf(eq)[index];
       if (!unit) return;
-      if (t.hasAttribute('data-unit-save')) {
-        const input = document.querySelector('[data-unit-pct="' + index + '"]');
-        const pct = clampPct(input && input.value);
-        if (pct == null) { toast('請輸入 0 到 100 的進度'); return; }
-        unit.pct = pct;
-      } else {
-        const key = t.getAttribute('data-unit-task');
-        unit.done[key] = !unit.done[key]; unit.pct = null;
-      }
+      const key = t.getAttribute('data-unit-task');
+      unit.done[key] = !unit.done[key]; unit.pct = null;
       syncUnits(eq); persist('已更新第 ' + (index + 1) + ' 台進度'); render(); return;
-    }
-    if (t.hasAttribute("data-eq-pct-save")) {
-      if (isProgressViewOnly()) { toast("掃描後只能查看這台設備的進度"); return; }
-      const eq = eqById(state.eqId);
-      const input = document.querySelector("[data-eq-pct]");
-      const pct = clampPct(input && input.value);
-      if (!eq || pct == null) { toast("請輸入 0 到 100 的進度"); return; }
-      unitsOf(eq).forEach(function (u) { u.pct = pct; });
-      eq.pct = pct;
-      persist("已更新 " + eq.name + " 進度");
-      render();
-      return;
     }
     if (t.hasAttribute("data-install-app")) { installApp(); return; }
     if (t.hasAttribute("data-install-dismiss")) { dismissInstall(); return; }
@@ -2083,8 +2064,49 @@
     if (ev.target.matches('[data-unit-details]')) state.expandedUnits[state.eqId + ':' + ev.target.getAttribute('data-unit-details')] = ev.target.open;
   }, true);
 
+  function updateProgressInput(el) {
+    if (isProgressViewOnly()) return;
+    const eq = eqById(state.eqId);
+    const pct = clampPct(el.value);
+    if (!eq || pct == null) { toast('請輸入 0 到 100 的進度'); return; }
+    const units = unitsOf(eq);
+    if (el.hasAttribute('data-unit-pct')) {
+      const unit = units[Number(el.getAttribute('data-unit-pct'))];
+      if (!unit) return;
+      unit.pct = pct;
+    } else {
+      units.forEach(function (unit) { unit.pct = pct; });
+      eq.pct = pct;
+    }
+    syncUnits(eq);
+    el.value = pct;
+    persist('已更新進度');
+    // Update values in place so leaving the field does not swallow the next click.
+    const groupInput = document.querySelector('[data-eq-pct]');
+    if (groupInput) groupInput.value = eqPct(eq);
+    const label = document.querySelector('[data-detail-pct]');
+    if (label) label.textContent = eqPct(eq) + '%';
+    const bar = document.querySelector('[data-detail-bar]');
+    if (bar) bar.style.width = eqPct(eq) + '%';
+    units.forEach(function (unit, i) {
+      const value = unit.pct != null ? unit.pct : derivedPct(tasksOf(eq), unit.done);
+      const input = document.querySelector('[data-unit-pct="' + i + '"]');
+      if (input) input.value = value;
+      const summary = document.querySelector('[data-unit-summary="' + i + '"]');
+      if (summary) summary.textContent = value + '%';
+    });
+  }
+
+  document.body.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && ev.target.matches('[data-eq-pct], [data-unit-pct]')) {
+      ev.preventDefault();
+      ev.target.blur();
+    }
+  });
+
   document.body.addEventListener("change", function (ev) {
     const el = ev.target;
+    if (el.matches("[data-eq-pct], [data-unit-pct]")) { updateProgressInput(el); return; }
     if (el.matches("[data-issue-eq]")) state.issueEq = isScanLocked() ? state.scanEq : (el.value || "");
     if (el.matches("[data-camera-input], [data-album-input]")) {
       const files = Array.prototype.slice.call(el.files || []);
