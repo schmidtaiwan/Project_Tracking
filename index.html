@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=42">
-<link rel="icon" href="icon.svg?v=42" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=42" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=42">
+<link rel="manifest" href="manifest.webmanifest?v=43">
+<link rel="icon" href="icon.svg?v=43" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=43" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=43">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=42"></script>
-<script src="track_google_sync.js?v=42"></script>
-<script src="qrcode.js?v=42"></script>
+<script src="google_config.js?v=43"></script>
+<script src="track_google_sync.js?v=43"></script>
+<script src="qrcode.js?v=43"></script>
 <style>
   :root {
     --bg: #121214;
@@ -399,7 +399,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 42;
+  const PAGE_BUILD = 43;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -874,7 +874,7 @@
 
   function globalSettingsHtml() {
     let html = '<section class="card"><strong>全部設備的工作項目</strong>' +
-      '<p class="muted">這裡新增、改名或刪除，會套用到每一台設備。單台不同的項目請點進該設備修改。</p>';
+      '';
     const rows = globalTaskRows(state.data.equipment);
     rows.forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
@@ -902,7 +902,7 @@
     } else if (state.settingsOpen.indexOf("seg:") === 0) {
       const seg = state.settingsOpen.slice(4);
       title = seg + " 設定";
-      body = '<section class="card"><p class="muted">修改這個段別的名稱，同一段的設備會一起更新。</p>' +
+      body = '<section class="card">' +
         '<button type="button" class="btn-save" data-rename-seg="' + esc(seg) + '">修改段別</button></section>';
     } else {
       return "";
@@ -920,7 +920,7 @@
       '<input type="file" class="photo-input" accept="image/*" capture="environment" data-equipment-camera-input data-icon-equipment="' + esc(eq.id) + '">' +
       '<input type="file" class="photo-input" accept="image/*" data-equipment-upload-input data-icon-equipment="' + esc(eq.id) + '"></div>' +
       (state.iconUploading === eq.id ? '<p class="muted">圖示上傳中…</p>' : '') + '<strong>這台的工作項目</strong>' +
-      '<p class="muted">此設備群組的所有單台共用這份項目，可調整順序。</p>';
+      '';
     tasksOf(eq).forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
         moveButtons(t.key, 'eq', i, tasksOf(eq).length) +
@@ -943,7 +943,7 @@
     return '<div class="qr-pop" data-qr-close><div class="qr-pop-card">' +
       "<strong>" + esc((eq ? eq.name : "QR CODE") + (state.qrPopupUnit != null ? " 第 " + (state.qrPopupUnit + 1) + " 台" : "（全部）")) + "</strong>" +
       qrImgHtml(state.qrPopupEq, 240, state.qrPopupUnit) +
-      '<p class="muted">掃描後登入，直接設定此 QR Code 對應的進度。</p>' +
+      '' +
       '<button type="button" class="btn-save" data-qr-close>關閉</button></div></div>';
   }
 
@@ -1238,7 +1238,7 @@
       (scanHint ? '<p class="muted">' + esc(scanHint) + '</p>' : '') + '</div>' +
       '<button type="button" class="btn-cloud login-primary" data-login' + (updateShown ? ' disabled' : '') + '>登入</button>' +
       '<div class="login-screen-footer">' +
-      '<p class="muted">' + esc(msg || '使用 Google 帳號登入') + '</p>' +
+      (msg ? '<p class="muted">' + esc(msg) + '</p>' : '') +
       (shouldOfferInstall() ? '<button type="button" class="btn btn-install" data-install-app>安裝到手機</button>' : '') +
       '<p class="page-ver">' + esc(versionText()) + '</p></div></section>';
 
@@ -1252,7 +1252,7 @@
   function renderQrSheet() {
     let html = '<button type="button" class="btn back no-print" data-back-qr>回設備清單</button>' +
       '<section class="card no-print"><strong>設備 QR CODE</strong>' +
-      '<p class="muted">總 QR Code 設定全部台數；展開後可取得各單台 QR Code，掃描後只設定對應單台。</p>' +
+      '' +
       '<button type="button" class="btn-save" data-print-qr>列印全部</button></section>' +
       '<div class="qr-sheet">';
     (state.data.equipment || []).forEach(function (eq) {
@@ -1288,7 +1288,7 @@
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
       '<div class="stat"><b>問題 ' + issueCountHtml(state.data.issueRecords) + '</b><span class="muted">已處理／未處理</span></div></div>' +
-      '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。</p>' +
+      '' +
       "</section>";
     html = roleNoteHtml() + html;
     let lastSeg = "";
@@ -1322,7 +1322,7 @@
     if (!unit) { app.innerHTML = roleNoteHtml() + '<section class="card">無效的單台編號，請重新掃描。</section>'; return; }
     const pct = unit.pct != null ? unit.pct : derivedPct(tasksOf(eq), unit.done);
     let html = roleNoteHtml() + '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + ' 第 ' + (index + 1) + ' 台</strong><span data-unit-summary="' + index + '">' + pct + '%</span></div>' +
-      '<p class="muted">以下變更只套用這一台。</p>';
+      '';
     if (canUpdateUnit(index)) html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-unit-pct="' + index + '" value="' + pct + '" aria-label="單台進度百分比"><span>%</span></div>';
     tasksOf(eq).forEach(function (t) {
       html += '<button type="button" class="task-btn' + (unit.done[t.key] ? ' on' : '') + '" data-unit-toggle="' + index + '" data-unit-task="' + esc(t.key) + '"' + (canUpdateUnit(index) ? '' : ' disabled') + '><span>' + esc(t.name) + '</span><span>' + (unit.done[t.key] ? '完成' : '未完成') + '</span></button>';
@@ -1342,7 +1342,7 @@
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" data-detail-bar style="width:' + eqPct(eq) + '%"></div></div>' +
       '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issueCountHtml(issues) + "</p>";
-    if (unitCount) html += '<p class="muted">以下設定套用全部 ' + unitCount + ' 台；單台進度請往下展開。</p>';
+    if (unitCount) html += '<strong>全部 ' + unitCount + ' 台</strong>';
     if (!isProgressViewOnly()) {
       html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
         eqPct(eq) + '" aria-label="設備進度百分比"><span class="muted">%</span></div>';
@@ -1356,7 +1356,7 @@
     });
     const units = unitsOf(eq);
     if (units.length) {
-      html += '<section class="card"><strong>單台進度</strong><p class="muted">上方項目與進度套用全部 ' + units.length + ' 台；下方展開單台可獨立調整。群組進度為各台平均。</p>';
+      html += '<section class="card"><strong>單台進度</strong>';
       units.forEach(function (u, i) {
         const pct = u.pct != null ? u.pct : derivedPct(tasksOf(eq), u.done);
         html += '<details class="unit-card" data-unit-details="' + i + '"' + (state.expandedUnits[eq.id + ':' + i] ? ' open' : '') + '><summary>' + esc(eq.name) + ' 第 ' + (i + 1) + ' 台 · <span data-unit-summary="' + i + '">' + pct + '%</span></summary>';
@@ -1401,7 +1401,7 @@
         '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
         esc(state.progressText) + "</textarea>" +
         '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-        (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "用麥克風把話寫進進度說明，並保留原始音檔") + "</span></div>" +
+        (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "") + "</span></div>" +
         draftAudioHtml() +
         "<label>照片</label><div class=\"row\">" +
         '<button type="button" class="btn-photo" data-camera>拍照</button>' +
@@ -1409,7 +1409,7 @@
         '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
         '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
         '<span class="muted">' + esc(fileNote) + "</span></div>" +
-        '<p class="muted">送出當下自動記錄台灣時間。</p>' +
+        '' +
         '<button type="button" class="btn-save" data-progress-save>新增進度記錄</button></form>';
     }
     html += '<section class="card"><strong>今日記錄</strong>' +
@@ -1523,7 +1523,7 @@
       (isScanLocked() ? "" : '<option value="">不指定設備</option>') + opts + "</select>" +
       '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
       '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-      (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "用麥克風把話寫進問題點，並保留原始音檔") + "</span></div>" +
+      (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "") + "</span></div>" +
       draftAudioHtml() +
       "<label>照片</label><div class=\"row\">" +
       '<button type="button" class="btn-photo" data-camera>拍照</button>' +
@@ -1531,7 +1531,7 @@
       '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
       '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
       '<span class="muted">' + esc(fileNote) + "</span></div>" +
-      '<p class="muted">送出當下自動記錄台灣時間。</p>' +
+      '' +
       '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
       '<section class="card"><strong>歷史問題 ' + issueCountHtml(history) + '（全部 ' + history.length + ' 筆）</strong>' +
       (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>' + issueEditorHtml();
