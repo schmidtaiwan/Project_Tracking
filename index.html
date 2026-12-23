@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=17">
-<link rel="icon" href="icon.svg?v=17" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=17" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=18">
+<link rel="icon" href="icon.svg?v=18" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=18" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=18">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=17"></script>
-<script src="track_google_sync.js?v=17"></script>
-<script src="qrcode.js?v=17"></script>
+<script src="google_config.js?v=18"></script>
+<script src="track_google_sync.js?v=18"></script>
+<script src="qrcode.js?v=18"></script>
 <style>
   :root {
     --bg: #121214;
@@ -311,7 +311,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 17;
+  const PAGE_BUILD = 18;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -671,7 +671,7 @@
   }
 
   function isProgressViewOnly() {
-    return isIssueOnly() || isScanLocked();
+    return isScanLocked();
   }
 
   function scanNoteHtml() {
@@ -684,8 +684,8 @@
   function roleNoteHtml() {
     let html = scanNoteHtml();
     if (!isIssueOnly()) return html;
-    return html + '<section class="card role-note"><strong>此帳號只能新增問題記錄與查看</strong>' +
-      '<p class="muted">不能刪除任何資料，也不能改事項狀態或新增進度記錄。</p></section>';
+    return html + '<section class="card role-note"><strong>此帳號只能新增問題記錄與填寫進度</strong>' +
+      '<p class="muted">不能修改工作項目、段別或其他設定，也不能刪除資料。</p></section>';
   }
 
   function eqScanUrl(eqId) {
@@ -749,15 +749,34 @@
     return '<button type="button" class="btn-del" data-del-progress="' + esc(rec.id) + '">刪除</button>';
   }
 
-  function mergeIssueOnlySave(cloud, local) {
-    const base = mergePayload(cloud || seedPayload());
+  function appendNewRecords(baseList, localList) {
     const seen = {};
-    (base.issueRecords || []).forEach(function (r) { if (r && r.id) seen[r.id] = true; });
-    ((local && local.issueRecords) || []).forEach(function (r) {
+    (baseList || []).forEach(function (r) { if (r && r.id) seen[r.id] = true; });
+    const out = (baseList || []).slice();
+    (localList || []).forEach(function (r) {
       if (!r || !r.id || seen[r.id]) return;
-      base.issueRecords.push(r);
+      out.push(r);
       seen[r.id] = true;
     });
+    return out;
+  }
+
+  function mergeIssueOnlySave(cloud, local) {
+    const base = mergePayload(cloud || seedPayload());
+    const localEq = {};
+    ((local && local.equipment) || []).forEach(function (eq) { if (eq && eq.id) localEq[eq.id] = eq; });
+    base.equipment = base.equipment.map(function (eq) {
+      const mine = localEq[eq.id];
+      if (!mine) return eq;
+      const pct = clampPct(mine.pct);
+      return Object.assign({}, eq, {
+        done: doneForTasks(eq.tasks, mine.done),
+        pct: pct != null ? pct : eq.pct
+      });
+    });
+    base.tasks = unionTasks(base.equipment);
+    base.issueRecords = appendNewRecords(base.issueRecords, local && local.issueRecords);
+    base.progressRecords = appendNewRecords(base.progressRecords, local && local.progressRecords);
     return base;
   }
 
@@ -1636,7 +1655,7 @@
 
   function editStructure(t) {
     if (!canEditStructure()) {
-      toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看");
+      toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號不能修改設定");
       return;
     }
     const eqs = (state.data && state.data.equipment) || [];
@@ -1740,7 +1759,7 @@
       return;
     }
     if (t.hasAttribute("data-eq-pct-save")) {
-      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能查看，不能改進度"); return; }
+      if (isProgressViewOnly()) { toast("掃描後只能查看這台設備的進度"); return; }
       const eq = eqById(state.eqId);
       const input = document.querySelector("[data-eq-pct]");
       const pct = clampPct(input && input.value);
@@ -1815,7 +1834,7 @@
       return;
     }
     if (t.hasAttribute("data-toggle")) {
-      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能查看，不能改事項狀態"); return; }
+      if (isProgressViewOnly()) { toast("掃描後只能查看這台設備的進度"); return; }
       const eq = eqById(state.eqId);
       if (!eq) return;
       const key = t.getAttribute("data-toggle");
@@ -1845,7 +1864,7 @@
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
     if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
     if (t.hasAttribute("data-progress-save")) {
-      if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看"); return; }
+      if (isProgressViewOnly()) { toast("掃描後只能查看這台設備的進度"); return; }
       addProgress();
       return;
     }
