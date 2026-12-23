@@ -554,6 +554,19 @@
     });
   }
 
+  function fetchStorageQuota() {
+    return apiFetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota').then(function (res) {
+      return readJson(res, '讀取雲端容量');
+    }).then(function (data) {
+      const q = data.storageQuota;
+      if (!q || q.usage == null) throw new Error('無法取得雲端容量');
+      const usage = Number(q.usage);
+      const limit = q.limit == null ? null : Number(q.limit);
+      if (!Number.isFinite(usage) || usage < 0 || (limit !== null && (!Number.isFinite(limit) || limit < 0))) throw new Error('雲端容量資料不完整');
+      return { usageBytes: usage, limitBytes: limit };
+    });
+  }
+
   function downloadPhotoBlob(fileId) {
     return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media&supportsAllDrives=true").then(function (res) {
       if (!res.ok) return res.text().then(function (t) { throw new Error("下載照片失敗 " + res.status + " " + t); });
@@ -812,6 +825,7 @@
     loadProject: loadProject,
     saveProject: saveProject,
     uploadPhoto: uploadPhoto,
+    fetchStorageQuota: fetchStorageQuota,
     downloadPhotoBlob: downloadPhotoBlob,
     importLineIssues: importLineIssues,
     copyLineIssuePhotos: copyLineIssuePhotos

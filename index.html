@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=32">
-<link rel="icon" href="icon.svg?v=32" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=32" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=32">
+<link rel="manifest" href="manifest.webmanifest?v=33">
+<link rel="icon" href="icon.svg?v=33" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=33" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=33">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=32"></script>
-<script src="track_google_sync.js?v=32"></script>
-<script src="qrcode.js?v=32"></script>
+<script src="google_config.js?v=33"></script>
+<script src="track_google_sync.js?v=33"></script>
+<script src="qrcode.js?v=33"></script>
 <style>
   :root {
     --bg: #121214;
@@ -115,6 +115,11 @@
   .eq-card { display: block; width: 100%; text-align: left; border: 0; margin-bottom: 8px; }
   .seg-group .eq-card:last-child { margin-bottom: 0; }
   .eq-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .drive-quota { margin: 5px 0 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .equipment-icon { width: 44px; height: 44px; flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; overflow: hidden; background: #242c34; color: #7ec8f0; }
+  .equipment-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .equipment-icon img[hidden] { display: none; }
+  .equipment-icon-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
   .eq-label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .eq-pct { font-weight: 700; font-size: 15px; color: var(--ink); white-space: nowrap; }
   .eq-name {
@@ -316,6 +321,7 @@
       <h1>專案追蹤</h1>
       <p class="page-ver" id="pageVer">版次 —</p>
       <p class="top-sub" id="topSub">請先登入 Google</p>
+      <p class="drive-quota" id="driveQuota" hidden aria-live="polite"></p>
     </div>
     <button type="button" class="account-btn" id="btnAccount" hidden aria-label="Gmail 帳號（點擊登出）">
       <img id="accountAvatar" class="account-avatar" alt="" width="40" height="40" referrerpolicy="no-referrer" hidden>
@@ -346,7 +352,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 32;
+  const PAGE_BUILD = 33;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -402,6 +408,7 @@
     showQrSheet: false,
     qrPopupEq: "",
     settingsOpen: "",
+    iconUploading: "",
     listScroll: 0,
     expandedUnits: {},
     lineSyncNote: ""
@@ -616,6 +623,7 @@
         seg: old.seg || eq.seg,
         name: old.name || eq.name,
         qty: old.qty || eq.qty,
+        icon: old.icon && old.icon.id ? { id: String(old.icon.id), name: String(old.icon.name || ""), webViewLink: String(old.icon.webViewLink || "") } : null,
         tasks: tasks,
         done: doneForTasks(tasks, old.done),
         units: Array.isArray(old.units) ? old.units : null,
@@ -836,7 +844,12 @@
   }
 
   function eqSettingsHtml(eq) {
-    let html = '<section class="card"><strong>這台的工作項目</strong>' +
+    let html = '<section class="card"><strong>設備圖示</strong><div class="equipment-icon-editor">' + equipmentIconHtml(eq) +
+      '<button type="button" class="btn" data-equipment-camera' + (state.iconUploading ? ' disabled' : '') + '>拍照</button>' +
+      '<button type="button" class="btn" data-equipment-upload' + (state.iconUploading ? ' disabled' : '') + '>上傳圖片</button>' +
+      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-equipment-camera-input data-icon-equipment="' + esc(eq.id) + '">' +
+      '<input type="file" class="photo-input" accept="image/*" data-equipment-upload-input data-icon-equipment="' + esc(eq.id) + '"></div>' +
+      (state.iconUploading === eq.id ? '<p class="muted">圖示上傳中…</p>' : '') + '<strong>這台的工作項目</strong>' +
       '<p class="muted">此設備群組的所有單台共用這份項目，可調整順序。</p>';
     tasksOf(eq).forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
@@ -865,6 +878,7 @@
   }
 
   function paintQrCodes() {
+    scheduleEquipmentIcons();
     if (typeof qrcode !== "function") return;
     Array.prototype.forEach.call(document.querySelectorAll("[data-qr]"), function (img) {
       const id = img.getAttribute("data-qr");
@@ -990,6 +1004,8 @@
   }
 
   function renderTop() {
+    const quota = document.getElementById("driveQuota");
+    quota.hidden = !state.loggedIn;
     document.body.classList.toggle("login-view", !state.loggedIn);
     if (!state.loggedIn) {
       topSub.textContent = "請先登入 Google";
@@ -1190,7 +1206,7 @@
       }
       const p = progressOf(eq);
       const issueN = issuesForEq(eq).length;
-      html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label"><span class="eq-name">' +
+      html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label">' + equipmentIconHtml(eq) + '<span class="eq-name">' +
         esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span></span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
           return '<span class="pill' + (eq.done && eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
@@ -1208,7 +1224,7 @@
     const unitCount = unitsOf(eq).length;
     const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
-      '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span data-detail-pct>' + eqPct(eq) + '%</span>' +
+      '<section class="card"><div class="eq-head"><span class="eq-label">' + equipmentIconHtml(eq) + '<strong>' + esc(eq.name) + '</strong></span><span data-detail-pct>' + eqPct(eq) + '%</span>' +
       (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" data-detail-bar style="width:' + eqPct(eq) + '%"></div></div>' +
@@ -1432,6 +1448,134 @@
     });
   }
 
+  const equipmentIconUrls = new Map();
+  const equipmentIconPending = new Set();
+  let equipmentIconQueue = [];
+  let equipmentIconActive = 0;
+  let equipmentIconTimer = null;
+  let mediaGeneration = 0;
+
+  function resetEquipmentIcons() {
+    mediaGeneration++;
+    state.iconUploading = "";
+    equipmentIconUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    equipmentIconUrls.clear(); equipmentIconPending.clear(); equipmentIconQueue = [];
+    if (equipmentIconTimer) clearTimeout(equipmentIconTimer);
+    equipmentIconTimer = null;
+  }
+
+  function equipmentIconHtml(eq) {
+    const id = eq.icon && eq.icon.id;
+    const url = id && equipmentIconUrls.get(id);
+    return '<span class="equipment-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4h18v14H3zM7 21h10M12 18v3M7 8h4M7 12h10"/></svg>' +
+      (id ? '<img alt="' + esc(eq.name + ' 設備圖示') + '" data-equipment-icon="' + esc(id) + '" decoding="async"' + (url ? ' src="' + esc(url) + '"' : ' hidden') + '>' : '') + '</span>';
+  }
+
+  function scheduleEquipmentIcons() {
+    if (equipmentIconTimer || !state.loggedIn || state.loading) return;
+    // Give text and progress the first paint; images never block login.
+    equipmentIconTimer = setTimeout(function () {
+      equipmentIconTimer = null;
+      if (!state.loggedIn || state.loading) return;
+      document.querySelectorAll('[data-equipment-icon]').forEach(function (img) {
+        const id = img.getAttribute('data-equipment-icon');
+        const cached = equipmentIconUrls.get(id);
+        if (cached) { img.src = cached; img.hidden = false; return; }
+        if (equipmentIconPending.has(id)) return;
+        equipmentIconPending.add(id); equipmentIconQueue.push({ id: id, generation: mediaGeneration });
+      });
+      pumpEquipmentIcons();
+    }, 80);
+  }
+
+  function pumpEquipmentIcons() {
+    while (equipmentIconActive < 2 && equipmentIconQueue.length) {
+      const item = equipmentIconQueue.shift();
+      equipmentIconActive++;
+      TrackCloud.downloadPhotoBlob(item.id).then(function (blob) {
+        if (item.generation !== mediaGeneration || !state.loggedIn) return;
+        const url = URL.createObjectURL(blob);
+        equipmentIconUrls.set(item.id, url);
+        document.querySelectorAll('[data-equipment-icon]').forEach(function (img) {
+          if (img.getAttribute('data-equipment-icon') === item.id) { img.src = url; img.hidden = false; }
+        });
+      }).catch(function () { /* Keep the placeholder; retry on a later render. */ }).finally(function () {
+        equipmentIconActive--;
+        if (item.generation === mediaGeneration) equipmentIconPending.delete(item.id);
+        pumpEquipmentIcons();
+      });
+    }
+  }
+
+  function resizeEquipmentIcon(file) {
+    return new Promise(function (resolve, reject) {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          const scale = Math.min(1, 256 / Math.max(image.naturalWidth, image.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function (blob) {
+            if (!blob) { reject(new Error('無法處理圖片')); return; }
+            resolve(new File([blob], 'equipment-icon.jpg', { type: 'image/jpeg' }));
+          }, 'image/jpeg', 0.82);
+        } catch (e) { reject(e); }
+      };
+      image.onerror = function () { URL.revokeObjectURL(url); reject(new Error('無法讀取圖片，請選擇 JPG、PNG 或 WebP')); };
+      image.src = url;
+    });
+  }
+
+  function uploadEquipmentIcon(eq, file) {
+    if (!canEditStructure() || state.iconUploading) return;
+    const generation = mediaGeneration;
+    const project = state.project;
+    state.iconUploading = eq.id; render();
+    resizeEquipmentIcon(file).then(function (small) {
+      if (generation !== mediaGeneration) throw new Error('登入狀態已變更，請重新上傳');
+      return TrackCloud.uploadPhoto(project, small, eq.name + '_設備圖示');
+    }).then(function (photo) {
+      if (generation !== mediaGeneration || !state.loggedIn) return;
+      const target = eqById(eq.id);
+      if (!target) return;
+      target.icon = photo;
+      return persist('已更新設備圖示');
+    }).then(function () {
+      if (generation === mediaGeneration) refreshStorageQuota();
+    }).catch(function (e) {
+      if (generation === mediaGeneration) toast('圖示上傳失敗：' + (e.message || e));
+    }).finally(function () {
+      if (generation !== mediaGeneration) return;
+      state.iconUploading = ''; render();
+    });
+  }
+
+  function formatStorage(bytes) {
+    if (bytes === 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return (bytes / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + units[i];
+  }
+
+  function refreshStorageQuota() {
+    const generation = mediaGeneration;
+    if (!state.loggedIn || !TrackCloud.fetchStorageQuota) return Promise.resolve();
+    return TrackCloud.fetchStorageQuota().then(function (q) {
+      if (generation !== mediaGeneration || !state.loggedIn) return;
+      const el = document.getElementById('driveQuota');
+      el.textContent = '雲端容量：已用 ' + formatStorage(q.usageBytes) + (q.limitBytes === null ? '（無容量上限）' : '／共 ' + formatStorage(q.limitBytes) + ' · 剩餘 ' + formatStorage(Math.max(0, q.limitBytes - q.usageBytes)));
+      el.title = currentEmail() + ' 的 Google 儲存空間（含雲端硬碟、Gmail 與 Google 相簿）';
+    }).catch(function () {
+      if (generation === mediaGeneration && state.loggedIn) document.getElementById('driveQuota').textContent = '雲端容量：暫時無法讀取';
+    });
+  }
+
   function mapLineEquipment(label) {
     const text = String(label || "");
     if (!text || text === "不指定設備" || text === "未指定設備") return null;
@@ -1527,7 +1671,10 @@
   }
 
   function afterLogin() {
+    resetEquipmentIcons();
+    document.getElementById("driveQuota").textContent = "雲端容量：讀取中…";
     state.loggedIn = true;
+    refreshStorageQuota();
     state.loading = true;
     renderLoading("已登入，正在載入雲端資料…");
     const local = loadLocal();
@@ -1917,6 +2064,12 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute('data-equipment-camera') || t.hasAttribute('data-equipment-upload')) {
+      if (!canEditStructure() || state.iconUploading) return;
+      const input = document.querySelector(t.hasAttribute('data-equipment-camera') ? '[data-equipment-camera-input]' : '[data-equipment-upload-input]');
+      if (input) input.click();
+      return;
+    }
     if (t.hasAttribute("data-nav-back")) { navigateBack(); return; }
     if (t.hasAttribute("data-qr-open")) {
       state.qrPopupEq = t.getAttribute("data-qr-open") || "";
@@ -1968,6 +2121,7 @@
     if (t.id === "btnAccount" || t.closest("#btnAccount")) {
       TrackCloud.logout().then(function () {
         state.loggedIn = false;
+        resetEquipmentIcons();
         state.data = null;
         renderLogin();
         toast("已登出");
@@ -2129,6 +2283,12 @@
 
   document.body.addEventListener("change", function (ev) {
     const el = ev.target;
+    if (el.matches('[data-equipment-camera-input], [data-equipment-upload-input]')) {
+      const file = el.files && el.files[0];
+      const eq = eqById(el.getAttribute('data-icon-equipment'));
+      if (file && eq) uploadEquipmentIcon(eq, file);
+      el.value = ''; return;
+    }
     if (el.matches("[data-eq-pct], [data-unit-pct]")) { updateProgressInput(el); return; }
     if (el.matches("[data-issue-eq]")) state.issueEq = isScanLocked() ? state.scanEq : (el.value || "");
     if (el.matches("[data-camera-input], [data-album-input]")) {
