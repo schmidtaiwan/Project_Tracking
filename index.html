@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=19">
-<link rel="icon" href="icon.svg?v=19" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=19" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=19">
+<link rel="manifest" href="manifest.webmanifest?v=20">
+<link rel="icon" href="icon.svg?v=20" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=20" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=20">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=19"></script>
-<script src="track_google_sync.js?v=19"></script>
-<script src="qrcode.js?v=19"></script>
+<script src="google_config.js?v=20"></script>
+<script src="track_google_sync.js?v=20"></script>
+<script src="qrcode.js?v=20"></script>
 <style>
   :root {
     --bg: #121214;
@@ -159,7 +159,18 @@
   }
   .settings-btn.on { background: #1d3a4c; border-color: #28a0e6; }
   .settings-btn svg { display: block; }
-  .seg-settings { margin: -2px 0 8px; }
+  .settings-pop {
+    position: fixed; inset: 0; z-index: 85;
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(0, 0, 0, 0.62);
+  }
+  .settings-pop-card {
+    width: min(400px, 100%); max-height: min(78vh, 720px); overflow: auto;
+    padding: 16px; border-radius: 18px;
+    background: #16161a; border: 1px solid var(--line);
+  }
+  .settings-pop-card .card { margin-bottom: 0; }
+  .settings-pop-card .eq-head { margin-bottom: 10px; }
   .qr-icon-btn {
     width: 44px; height: 44px; padding: 3px; border-radius: 10px;
     border: 1px solid var(--line); background: #fff; flex: none;
@@ -191,7 +202,7 @@
     main { padding: 0; }
     .qr-sheet { grid-template-columns: 1fr 1fr 1fr; }
     .qr-card .qr-icon-btn, .qr-card .qr-icon-btn img { width: 140px; height: 140px; }
-    .qr-pop { display: none !important; }
+    .qr-pop, .settings-pop { display: none !important; }
   }
   nav.tabs {
     position: fixed; left: 50%; right: auto; bottom: 0; z-index: 30;
@@ -319,7 +330,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 19;
+  const PAGE_BUILD = 20;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -728,6 +739,32 @@
     return html;
   }
 
+  function settingsPopupHtml() {
+    if (!canEditStructure() || !state.settingsOpen) return "";
+    let title = "設定";
+    let body = "";
+    if (state.settingsOpen === "list") {
+      title = "全部設備設定";
+      body = globalSettingsHtml();
+    } else if (state.settingsOpen === "eq") {
+      const eq = eqById(state.eqId);
+      if (!eq) return "";
+      title = eq.name + " 設定";
+      body = eqSettingsHtml(eq);
+    } else if (state.settingsOpen.indexOf("seg:") === 0) {
+      const seg = state.settingsOpen.slice(4);
+      title = seg + " 設定";
+      body = '<section class="card"><p class="muted">修改這個段別的名稱，同一段的設備會一起更新。</p>' +
+        '<button type="button" class="btn-save" data-rename-seg="' + esc(seg) + '">修改段別</button></section>';
+    } else {
+      return "";
+    }
+    return '<div class="settings-pop" data-settings-close><div class="settings-pop-card">' +
+      '<div class="eq-head"><strong>' + esc(title) + '</strong>' +
+      '<button type="button" class="btn" data-settings-close>關閉</button></div>' +
+      body + "</div></div>";
+  }
+
   function eqSettingsHtml(eq) {
     let html = '<section class="card"><strong>這台的工作項目</strong>' +
       '<p class="muted">只改這一台。新增、改名或刪除不會影響其他設備。</p>';
@@ -1065,7 +1102,6 @@
       (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
     html = roleNoteHtml() + html;
-    if (canEditStructure() && state.settingsOpen === "list") html += globalSettingsHtml();
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
@@ -1074,9 +1110,6 @@
         html += '<section class="seg-group"><div class="seg-head"><div class="seg-title">' + esc(eq.seg) + "</div>" +
           (canEditStructure() ? settingsBtnHtml(segKey) : "") +
           "</div>";
-        if (canEditStructure() && state.settingsOpen === segKey) {
-          html += '<div class="seg-settings"><button type="button" class="btn" data-rename-seg="' + esc(eq.seg) + '">修改段別</button></div>';
-        }
         lastSeg = eq.seg;
       }
       const p = progressOf(eq);
@@ -1089,7 +1122,7 @@
     });
     if (lastSeg) html += "</section>";
     app.innerHTML = html + installCardHtml() +
-      '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>' + qrPopupHtml();
+      '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>' + settingsPopupHtml() + qrPopupHtml();
     paintQrCodes();
   }
 
@@ -1115,11 +1148,10 @@
       html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
         esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
-    if (canEditStructure() && state.settingsOpen === "eq") html += eqSettingsHtml(eq);
     html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
-    app.innerHTML = html + qrPopupHtml();
+    app.innerHTML = html + settingsPopupHtml() + qrPopupHtml();
     hydrateThumbs();
     hydrateAudio();
     paintQrCodes();
@@ -1779,6 +1811,12 @@
       render();
       return;
     }
+    const settingsClose = ev.target.closest("[data-settings-close]");
+    if (settingsClose && (ev.target === settingsClose || settingsClose.tagName === "BUTTON")) {
+      state.settingsOpen = "";
+      render();
+      return;
+    }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
     if (t.hasAttribute("data-qr-open")) {
@@ -1833,7 +1871,7 @@
     }
     if (t.hasAttribute("data-settings")) {
       const key = t.getAttribute("data-settings") || "";
-      state.settingsOpen = state.settingsOpen === key ? "" : key;
+      state.settingsOpen = key;
       render();
       return;
     }
