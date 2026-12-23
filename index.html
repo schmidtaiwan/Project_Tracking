@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=21">
-<link rel="icon" href="icon.svg?v=21" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=21" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=21">
+<link rel="manifest" href="manifest.webmanifest?v=22">
+<link rel="icon" href="icon.svg?v=22" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=22" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=22">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=21"></script>
-<script src="track_google_sync.js?v=21"></script>
-<script src="qrcode.js?v=21"></script>
+<script src="google_config.js?v=22"></script>
+<script src="track_google_sync.js?v=22"></script>
+<script src="qrcode.js?v=22"></script>
 <style>
   :root {
     --bg: #121214;
@@ -105,6 +105,8 @@
   }
   .task-edit .btn, .seg-head .btn { min-height: 40px; white-space: nowrap; flex: none; }
   .task-manage { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  .btn.action-icon, .task-manage .btn.action-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 8px; flex: none; }
+  .btn.action-icon:disabled { opacity: .35; cursor: default; }
   .task-manage b { font-size: 15px; }
   .task-manage-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .task-manage { flex-wrap: wrap; }
@@ -332,7 +334,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 21;
+  const PAGE_BUILD = 22;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -548,10 +550,21 @@
     list.splice(j, 0, item);
   }
 
+  function actionIcon(name) {
+    const paths = {
+      up: 'M12 19V5m-7 7 7-7 7 7',
+      down: 'M12 5v14m-7-7 7 7 7-7',
+      rename: 'm16 3 5 5-12 12-6 1 1-6L16 3Zm-2 2 5 5',
+      delete: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+      add: 'M12 5v14M5 12h14'
+    };
+    return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + paths[name] + '"></path></svg>';
+  }
+
   function moveButtons(key, scope, i, count) {
     return [-1, 1].map(function (dir) {
-      return '<button type="button" class="btn" data-move-task="' + esc(key) + '" data-move-scope="' + scope + '" data-direction="' + dir + '"' +
-        ((dir < 0 ? i === 0 : i === count - 1) ? ' disabled' : '') + '>' + (dir < 0 ? '上移' : '下移') + '</button>';
+      return '<button type="button" class="btn action-icon" data-move-task="' + esc(key) + '" data-move-scope="' + scope + '" data-direction="' + dir + '" title="' + (dir < 0 ? '上移' : '下移') + '" aria-label="' + (dir < 0 ? '上移' : '下移') + '"' +
+        ((dir < 0 ? i === 0 : i === count - 1) ? ' disabled' : '') + '>' + actionIcon(dir < 0 ? 'up' : 'down') + '</button>';
     }).join('');
   }
 
@@ -776,11 +789,11 @@
     rows.forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + (t.mixed ? "（部分設備不同）" : "") + '</b><span class="task-manage-actions">' +
         moveButtons(t.key, 'global', i, rows.length) +
-        '<button type="button" class="btn" data-global-rename="' + esc(t.key) + '">改名</button>' +
-        '<button type="button" class="btn" data-global-del="' + esc(t.key) + '">刪除</button></span></div>';
+        '<button type="button" class="btn action-icon" title="改名" aria-label="改名" data-global-rename="' + esc(t.key) + '">' + actionIcon('rename') + '</button>' +
+        '<button type="button" class="btn action-icon" title="刪除" aria-label="刪除" data-global-del="' + esc(t.key) + '">' + actionIcon('delete') + '</button></span></div>';
     });
     html += '<div class="task-edit"><input id="globalTaskName" data-global-task-name placeholder="新增項目名稱" value="' +
-      esc(state.globalTaskName) + '"><button type="button" class="btn" data-global-add>統一新增</button></div></section>';
+      esc(state.globalTaskName) + '"><button type="button" class="btn action-icon" title="統一新增" aria-label="統一新增" data-global-add>' + actionIcon('add') + '</button></div></section>';
     return html;
   }
 
@@ -816,11 +829,11 @@
     tasksOf(eq).forEach(function (t, i) {
       html += '<div class="task-manage"><b>' + esc(t.name) + '</b><span class="task-manage-actions">' +
         moveButtons(t.key, 'eq', i, tasksOf(eq).length) +
-        '<button type="button" class="btn" data-eq-rename="' + esc(t.key) + '">改名</button>' +
-        '<button type="button" class="btn" data-eq-del="' + esc(t.key) + '">刪除</button></span></div>';
+        '<button type="button" class="btn action-icon" title="改名" aria-label="改名" data-eq-rename="' + esc(t.key) + '">' + actionIcon('rename') + '</button>' +
+        '<button type="button" class="btn action-icon" title="刪除" aria-label="刪除" data-eq-del="' + esc(t.key) + '">' + actionIcon('delete') + '</button></span></div>';
     });
     html += '<div class="task-edit"><input id="eqTaskName" data-eq-task-name placeholder="新增這台的項目" value="' +
-      esc(state.eqTaskName) + '"><button type="button" class="btn" data-eq-task-add>新增到這台</button></div></section>';
+      esc(state.eqTaskName) + '"><button type="button" class="btn action-icon" title="新增到這台" aria-label="新增到這台" data-eq-task-add>' + actionIcon('add') + '</button></div></section>';
     return html;
   }
 
