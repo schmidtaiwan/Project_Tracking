@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=44">
-<link rel="icon" href="icon.svg?v=44" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=44" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=44">
+<link rel="manifest" href="manifest.webmanifest?v=45">
+<link rel="icon" href="icon.svg?v=45" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=45" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=45">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=44"></script>
-<script src="track_google_sync.js?v=44"></script>
-<script src="qrcode.js?v=44"></script>
+<script src="google_config.js?v=45"></script>
+<script src="track_google_sync.js?v=45"></script>
+<script src="qrcode.js?v=45"></script>
 <style>
   :root {
     --bg: #121214;
@@ -177,6 +177,10 @@
     border: 1px solid var(--line); background: #182028; color: #7ec8f0;
     display: inline-flex; align-items: center; justify-content: center;
   }
+  .progress-list-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .progress-list-table th, .progress-list-table td { text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .progress-list-table th:last-child, .progress-list-table td:last-child { text-align: right; white-space: nowrap; }
+  .progress-list-segment { display: flex; justify-content: space-between; gap: 8px; padding-top: 18px; color: #7ec8f0; }
   .project-actions { display: inline-flex; gap: 8px; align-items: center; }
   .settings-btn.on { background: #1d3a4c; border-color: #28a0e6; }
   .settings-btn svg { display: block; }
@@ -399,7 +403,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 44;
+  const PAGE_BUILD = 45;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -458,6 +462,7 @@
     scanEq: "",
     scanUnit: null,
     showQrSheet: false,
+    progressListOpen: false,
     qrPopupEq: "",
     qrPopupUnit: null,
     settingsOpen: "",
@@ -1269,6 +1274,27 @@
     paintQrCodes();
   }
 
+  function progressListHtml() {
+    if (!state.progressListOpen || isScanLocked()) return '';
+    const groups = new Map();
+    ((state.data && state.data.equipment) || []).forEach(function (eq) {
+      const seg = eq.seg || '未分類';
+      if (!groups.has(seg)) groups.set(seg, []);
+      groups.get(seg).push(eq);
+    });
+    let html = '<div class="settings-pop" data-progress-list-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="progressListTitle"><div class="eq-head"><strong id="progressListTitle">' +
+      esc(state.project.name || 'VIVO R02') + ' 進度列表</strong><button type="button" class="btn" data-progress-list-close>關閉</button></div><div class="eq-head"><strong>全專案</strong><strong>' + overall().pct + '%</strong></div>';
+    groups.forEach(function (eqs, seg) {
+      const pct = Math.round(eqs.reduce(function (sum, eq) { return sum + eqPct(eq); }, 0) / eqs.length);
+      html += '<div class="progress-list-segment"><strong>' + esc(seg) + '</strong><strong>' + pct + '%</strong></div><table class="progress-list-table"><thead><tr><th scope="col">設備</th><th scope="col">數量</th><th scope="col">進度</th></tr></thead><tbody>';
+      eqs.forEach(function (eq) {
+        html += '<tr><th scope="row">' + esc(eq.name) + '</th><td>' + esc(eq.qty) + '</td><td>' + eqPct(eq) + '%</td></tr>';
+      });
+      html += '</tbody></table>';
+    });
+    return html + '</section></div>';
+  }
+
   function renderProgress() {
     if (state.showQrSheet && !isScanLocked()) return renderQrSheet();
     if (isScanLocked()) {
@@ -1282,6 +1308,7 @@
     const ov = overall();
     let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span>' +
       '<span class="project-actions">' +
+      '<button type="button" class="settings-btn" data-progress-list title="進度列表" aria-label="進度列表" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg></button>' +
       '<button type="button" class="settings-btn" data-show-qr title="產生設備 QR CODE" aria-label="產生設備 QR CODE">' +
       '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 3v3M12 9v3H3M12 15v6"/></svg></button>' + (canEditStructure() ? settingsBtnHtml("list") : "") + '</span></div>' +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
@@ -1311,7 +1338,7 @@
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
-    app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml();
+    app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml() + progressListHtml();
     paintQrCodes();
   }
 
@@ -1612,6 +1639,7 @@
     state.iconUploading = "";
     state.issueEditorId = "";
     state.projectInfoOpen = false;
+    state.progressListOpen = false;
     equipmentIconUrls.forEach(function (url) { URL.revokeObjectURL(url); });
     equipmentIconUrls.clear(); equipmentIconPending.clear(); equipmentIconQueue = [];
     if (equipmentIconTimer) clearTimeout(equipmentIconTimer);
@@ -2097,6 +2125,7 @@
   }
 
   function navigateBack() {
+    if (state.progressListOpen) { state.progressListOpen = false; render(); return; }
     if (state.projectInfoOpen) { state.projectInfoOpen = false; renderProjectInfo(); return; }
     if (state.issueEditorId) { state.issueEditorId = ""; render(); return; }
     if (state.settingsOpen || state.qrPopupEq) {
@@ -2121,6 +2150,10 @@
   }
 
   document.body.addEventListener("click", function (ev) {
+    const progressClose = ev.target.closest('[data-progress-list-close]');
+    if (progressClose && (ev.target === progressClose || progressClose.tagName === 'BUTTON')) {
+      state.progressListOpen = false; render(); return;
+    }
     const infoClose = ev.target.closest('[data-project-info-close]');
     if (infoClose && (ev.target === infoClose || infoClose.tagName === 'BUTTON')) {
       state.projectInfoOpen = false; renderProjectInfo(); return;
@@ -2143,6 +2176,10 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if (t.hasAttribute('data-progress-list')) {
+      if (isScanLocked()) return;
+      state.progressListOpen = true; render(); return;
+    }
     if (t.hasAttribute('data-project-info')) { state.projectInfoOpen = true; renderProjectInfo(); return; }
     if (t.hasAttribute('data-issue-open')) {
       const rec = editableIssue(t.getAttribute('data-issue-open'));
@@ -2218,6 +2255,7 @@
       return;
     }
     if (t.hasAttribute("data-tab")) {
+      state.progressListOpen = false;
       state.issueEditorId = "";
       state.tab = t.getAttribute("data-tab");
       state.showQrSheet = false;
