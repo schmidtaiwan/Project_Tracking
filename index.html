@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=14">
-<link rel="icon" href="icon.svg?v=14" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=14" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=14">
+<link rel="manifest" href="manifest.webmanifest?v=15">
+<link rel="icon" href="icon.svg?v=15" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=15" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=15">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=14"></script>
-<script src="track_google_sync.js?v=14"></script>
-<script src="qrcode.js?v=14"></script>
+<script src="google_config.js?v=15"></script>
+<script src="track_google_sync.js?v=15"></script>
+<script src="qrcode.js?v=15"></script>
 <style>
   :root {
     --bg: #121214;
@@ -136,6 +136,8 @@
     width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #24242a;
     display: block;
   }
+  .audio-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .audio-list audio { width: 100%; }
   .btn-del { min-height: 40px; color: var(--high); margin-top: 8px; }
   .role-note { background: #2a2416; border-color: #5a4a22; }
   .role-note p { margin: 6px 0 0; }
@@ -277,7 +279,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 14;
+  const PAGE_BUILD = 15;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -321,7 +323,11 @@
     issueText: "",
     progressText: "",
     draftFiles: [],
+    draftAudios: [],
     speech: null,
+    recorder: null,
+    recordChunks: [],
+    recordStream: null,
     saving: false,
     scanEq: "",
     showQrSheet: false,
@@ -805,8 +811,9 @@
         lastSeg = eq.seg;
       }
       const p = progressOf(eq);
+      const issueN = issuesForEq(eq).length;
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-name">' +
-        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "</span></div><div class=\"pills\">" +
+        esc(eq.name) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         TASKS.map(function (t) {
           return '<span class="pill' + (eq.done[t.key] ? " on" : "") + '">' + esc(t.name) + "</span>";
         }).join("") + "</div></button>";
@@ -820,9 +827,10 @@
     const eq = eqById(state.eqId);
     if (!eq) { state.eqId = ""; return renderProgress(); }
     const p = progressOf(eq);
+    const issues = issuesForEq(eq).slice().reverse();
     let html = roleNoteHtml() + (isScanLocked() ? "" : '<button type="button" class="btn back" data-back>回設備清單</button>') +
       '<section class="card"><div class="eq-head"><strong>' + esc(eq.name) + '</strong><span>' + p.n + "/" + p.total + "</span></div>" +
-      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "</p></section>";
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　問題 " + issues.length + "</p></section>";
     if (!isScanLocked()) {
       html += '<section class="card qr-box"><strong>此設備 QR CODE</strong>' +
         qrImgHtml(eq.id, 180) +
@@ -834,12 +842,12 @@
       html += '<button type="button" class="task-btn' + (on ? " on" : "") + '" data-task="' + esc(t.key) + '"><span>' +
         esc(t.name) + (n ? "　今日 " + n + " 筆" : "") + "</span><span>" + (on ? "完成" : "未完成") + "</span></button>";
     });
-    const issues = (state.data.issueRecords || []).filter(function (r) { return r.eqKey === eq.id; }).slice().reverse();
-    html += '<section class="card"><strong>這台設備的問題</strong>' +
+    html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
     app.innerHTML = html;
     hydrateThumbs();
+    hydrateAudio();
     paintQrCodes();
   }
 
@@ -867,7 +875,8 @@
         '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
         esc(state.progressText) + "</textarea>" +
         '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-        (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進進度說明") + "</span></div>" +
+        (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "用麥克風把話寫進進度說明，並保留原始音檔") + "</span></div>" +
+        draftAudioHtml() +
         "<label>照片</label><div class=\"row\">" +
         '<button type="button" class="btn-photo" data-camera>拍照</button>' +
         '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
@@ -886,6 +895,7 @@
     }
     app.innerHTML = html;
     hydrateThumbs();
+    hydrateAudio();
   }
 
   function issueHtml(rec) {
@@ -902,7 +912,8 @@
     return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
       esc(rec.eqLabel || "不指定設備") + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
-      (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
+      audioHtml(rec) +
+      (rec.uploading ? '<p class="muted">正在上傳照片或錄音…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
       delIssueBtn(rec) + "</article>";
   }
@@ -921,7 +932,8 @@
     return '<article class="issue-card"><div class="when">' + esc(rec.at || "") + '</div><div class="eq">' +
       esc((rec.eqLabel || "") + (rec.taskName ? " · " + rec.taskName : "")) + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
-      (rec.uploading ? '<p class="muted">正在上傳照片…</p>' : "") +
+      audioHtml(rec) +
+      (rec.uploading ? '<p class="muted">正在上傳照片或錄音…</p>' : "") +
       (rec.uploadError ? '<p class="muted">雲端尚未寫入：' + esc(rec.uploadError) + "</p>" : "") +
       delProgressBtn(rec) + "</article>";
   }
@@ -944,7 +956,8 @@
       (isScanLocked() ? "" : '<option value="">不指定設備</option>') + opts + "</select>" +
       '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
       '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-      (state.speech ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech ? "正在聽…" : "用麥克風把話寫進問題點") + "</span></div>" +
+      (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "用麥克風把話寫進問題點，並保留原始音檔") + "</span></div>" +
+      draftAudioHtml() +
       "<label>照片</label><div class=\"row\">" +
       '<button type="button" class="btn-photo" data-camera>拍照</button>' +
       '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
@@ -956,6 +969,7 @@
       '<section class="card"><strong>今日記錄</strong>' +
       (todayList.map(issueHtml).join("") || '<p class="muted">今天還沒有記錄。</p>') + "</section>";
     hydrateThumbs();
+    hydrateAudio();
   }
 
   function renderIssueList() {
@@ -968,10 +982,10 @@
       (list.length ? "（" + list.length + "）" : "") + "</strong>" +
       (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + "</p>" : "") +
       (list.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
-      '<button type="button" class="btn" data-sync-line>從專案管家同步</button>' +
       (scanEq ? '<button type="button" class="btn-save" data-goto-issue="' + esc(scanEq.id) + '">新增問題記錄</button>' : "") +
       "</section>";
     hydrateThumbs();
+    hydrateAudio();
   }
 
   function render() {
@@ -981,6 +995,48 @@
     if (state.tab === "issue") return renderIssueForm();
     if (state.tab === "list") return renderIssueList();
     return renderProgress();
+  }
+
+  function issuesForEq(eq) {
+    if (!eq) return [];
+    const name = String(eq.name || "");
+    return (state.data.issueRecords || []).filter(function (r) {
+      if (!r) return false;
+      if (r.eqKey) return r.eqKey === eq.id;
+      return !!(name && String(r.eqLabel || "").indexOf(name) >= 0);
+    });
+  }
+
+  function audioHtml(rec) {
+    const audios = rec.audios || [];
+    const locals = rec.localAudios || [];
+    let html = "";
+    if (rec.uploading && locals.length) {
+      html = locals.map(function (url) { return '<audio controls src="' + esc(url) + '"></audio>'; }).join("");
+    } else {
+      html = audios.map(function (a) {
+        return '<audio controls data-audio-src="' + esc(a.id || "") + '"></audio>';
+      }).join("");
+    }
+    return html ? '<div class="audio-list">' + html + "</div>" : "";
+  }
+
+  function draftAudioHtml() {
+    if (!state.draftAudios.length) return "";
+    return '<div class="audio-list">' + state.draftAudios.map(function (item) {
+      return '<audio controls src="' + esc(item.url) + '"></audio>';
+    }).join("") + "</div>";
+  }
+
+  function hydrateAudio() {
+    if (!window.TrackCloud || !state.loggedIn) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-audio-src]"), function (el) {
+      const id = el.getAttribute("data-audio-src");
+      if (!id || el.getAttribute("src")) return;
+      TrackCloud.downloadPhotoBlob(id).then(function (blob) {
+        el.src = URL.createObjectURL(blob);
+      }).catch(function () {});
+    });
   }
 
   function hydrateThumbs() {
@@ -1128,8 +1184,8 @@
     const textEl = document.querySelector("[data-issue-text]");
     const eqEl = document.querySelector("[data-issue-eq]");
     const text = ((textEl && textEl.value) || "").trim();
-    if (!text && !state.draftFiles.length) {
-      toast("請填問題點或加上照片");
+    if (!text && !state.draftFiles.length && !state.draftAudios.length) {
+      toast("請填問題點、加上照片或留下錄音");
       return;
     }
     const eq = eqById(eqEl && eqEl.value);
@@ -1140,13 +1196,17 @@
       eqLabel: eq ? eqLabel(eq) : "不指定設備",
       text: text,
       photos: [],
+      audios: [],
       by: TrackCloud.accountEmail(),
-      uploading: state.draftFiles.length > 0,
-      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); })
+      uploading: state.draftFiles.length > 0 || state.draftAudios.length > 0,
+      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); }),
+      localAudios: state.draftAudios.map(function (item) { return item.url; })
     };
     const files = state.draftFiles.slice();
+    const audios = state.draftAudios.slice();
     state.issueText = "";
     state.draftFiles = [];
+    state.draftAudios = [];
     state.data.issueRecords.push(rec);
     saveLocal();
     render();
@@ -1154,24 +1214,29 @@
       return TrackCloud.uploadPhoto(state.project, file, rec.eqLabel).then(function (p) {
         rec.photos.push(p);
       });
-    });
+    }).concat(audios.map(function (item) {
+      return TrackCloud.uploadPhoto(state.project, item.file, rec.eqLabel + "_錄音").then(function (p) {
+        rec.audios.push(p);
+      });
+    }));
     Promise.all(uploads).then(function () {
       rec.uploading = false;
       rec.localPhotos = [];
+      rec.localAudios = [];
       return persist("已新增問題記錄");
     }).catch(function (e) {
       rec.uploading = false;
       rec.uploadError = e.message || String(e);
       saveLocal();
-      toast("記錄已留下，照片上傳失敗");
+      toast("記錄已留下，照片或錄音上傳失敗");
     }).then(render);
   }
 
   function addProgress() {
     const textEl = document.querySelector("[data-progress-text]");
     const text = ((textEl && textEl.value) || "").trim();
-    if (!text && !state.draftFiles.length) {
-      toast("請填進度說明或加上照片");
+    if (!text && !state.draftFiles.length && !state.draftAudios.length) {
+      toast("請填進度說明、加上照片或留下錄音");
       return;
     }
     const eq = eqById(state.eqId);
@@ -1186,13 +1251,17 @@
       taskName: task.name,
       text: text,
       photos: [],
+      audios: [],
       by: TrackCloud.accountEmail(),
-      uploading: state.draftFiles.length > 0,
-      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); })
+      uploading: state.draftFiles.length > 0 || state.draftAudios.length > 0,
+      localPhotos: state.draftFiles.map(function (f) { return URL.createObjectURL(f); }),
+      localAudios: state.draftAudios.map(function (item) { return item.url; })
     };
     const files = state.draftFiles.slice();
+    const audios = state.draftAudios.slice();
     state.progressText = "";
     state.draftFiles = [];
+    state.draftAudios = [];
     if (!Array.isArray(state.data.progressRecords)) state.data.progressRecords = [];
     state.data.progressRecords.push(rec);
     saveLocal();
@@ -1201,16 +1270,21 @@
       return TrackCloud.uploadPhoto(state.project, file, rec.eqLabel + "_" + rec.taskName).then(function (p) {
         rec.photos.push(p);
       });
-    });
+    }).concat(audios.map(function (item) {
+      return TrackCloud.uploadPhoto(state.project, item.file, rec.eqLabel + "_" + rec.taskName + "_錄音").then(function (p) {
+        rec.audios.push(p);
+      });
+    }));
     Promise.all(uploads).then(function () {
       rec.uploading = false;
       rec.localPhotos = [];
+      rec.localAudios = [];
       return persist("已新增進度記錄");
     }).catch(function (e) {
       rec.uploading = false;
       rec.uploadError = e.message || String(e);
       saveLocal();
-      toast("記錄已留下，照片上傳失敗");
+      toast("記錄已留下，照片或錄音上傳失敗");
     }).then(render);
   }
 
@@ -1221,33 +1295,106 @@
     return { key: "issueText", selector: "[data-issue-text]" };
   }
 
-  function toggleSpeech() {
+  function recorderMime() {
+    const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+    if (!window.MediaRecorder) return "";
+    for (let i = 0; i < types.length; i++) {
+      if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return "";
+  }
+
+  function stopMicStream() {
+    if (!state.recordStream) return;
+    state.recordStream.getTracks().forEach(function (track) { track.stop(); });
+    state.recordStream = null;
+  }
+
+  function finishRecording() {
+    if (!state.recorder && !(state.recordChunks || []).length && !state.recordStream) {
+      render();
+      return;
+    }
+    const chunks = state.recordChunks || [];
+    const mime = (state.recorder && state.recorder.mimeType) || "audio/webm";
+    state.recorder = null;
+    state.recordChunks = [];
+    stopMicStream();
+    if (chunks.length) {
+      const blob = new Blob(chunks, { type: mime });
+      const ext = mime.indexOf("mp4") >= 0 ? "m4a" : (mime.indexOf("ogg") >= 0 ? "ogg" : "webm");
+      const file = new File([blob], "voice-" + Date.now() + "." + ext, { type: mime });
+      state.draftAudios.push({ file: file, url: URL.createObjectURL(blob) });
+    }
+    render();
+  }
+
+  function stopSpeech() {
     if (state.speech) {
       try { state.speech.stop(); } catch (e) {}
       state.speech = null;
-      render();
+    }
+    if (state.recorder && state.recorder.state !== "inactive") {
+      try { state.recorder.stop(); } catch (e) { finishRecording(); }
+      return;
+    }
+    finishRecording();
+  }
+
+  function toggleSpeech() {
+    if (state.speech || state.recorder) {
+      stopSpeech();
       return;
     }
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Ctor) { toast("此瀏覽器不支援錄音轉文字，請用 Chrome"); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      toast("此瀏覽器無法保存原始錄音");
+      return;
+    }
     const target = speechTarget();
-    const rec = new Ctor();
-    state.speech = rec;
-    rec.lang = "zh-TW";
-    rec.continuous = true;
-    rec.interimResults = true;
-    const base = state[target.key] || "";
-    rec.onresult = function (ev) {
-      let said = "";
-      for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
-      state[target.key] = (base ? base + " " : "") + said;
-      const el = document.querySelector(target.selector);
-      if (el) el.value = state[target.key];
-    };
-    rec.onend = function () { state.speech = null; render(); };
-    rec.onerror = function () { state.speech = null; render(); };
-    rec.start();
-    render();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      state.recordStream = stream;
+      state.recordChunks = [];
+      const mime = recorderMime();
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      state.recorder = recorder;
+      recorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) state.recordChunks.push(ev.data);
+      };
+      recorder.onstop = function () { finishRecording(); };
+      recorder.start();
+      const rec = new Ctor();
+      state.speech = rec;
+      rec.lang = "zh-TW";
+      rec.continuous = true;
+      rec.interimResults = true;
+      const base = state[target.key] || "";
+      rec.onresult = function (ev) {
+        let said = "";
+        for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
+        state[target.key] = (base ? base + " " : "") + said;
+        const el = document.querySelector(target.selector);
+        if (el) el.value = state[target.key];
+      };
+      rec.onend = function () {
+        state.speech = null;
+        if (state.recorder && state.recorder.state !== "inactive") {
+          try { state.recorder.stop(); } catch (e) { finishRecording(); }
+        }
+      };
+      rec.onerror = function () {
+        state.speech = null;
+        if (state.recorder && state.recorder.state !== "inactive") {
+          try { state.recorder.stop(); } catch (e) { finishRecording(); }
+        }
+      };
+      rec.start();
+      render();
+    }).catch(function () {
+      stopMicStream();
+      toast("無法使用麥克風，請允許錄音權限");
+    });
   }
 
   document.body.addEventListener("click", function (ev) {
@@ -1338,17 +1485,6 @@
       return;
     }
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
-    if (t.hasAttribute("data-sync-line")) {
-      syncLineIssues().then(function (n) {
-        if (!n) toast("專案管家目前沒有問題記錄");
-        render();
-      }).catch(function (e) {
-        state.lineSyncNote = "專案管家同步失敗：" + (e.message || e);
-        toast(state.lineSyncNote);
-        render();
-      });
-      return;
-    }
     if (t.hasAttribute("data-issue-save")) { addIssue(); return; }
     if (t.hasAttribute("data-progress-save")) {
       if (isProgressViewOnly()) { toast(isScanLocked() ? "掃描後只能查看這台設備的進度" : "此帳號只能新增問題記錄與查看"); return; }

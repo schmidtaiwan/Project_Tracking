@@ -457,6 +457,10 @@
     const n = String((file && file.name) || "").toLowerCase();
     if (/\.png$/.test(n)) return "image/png";
     if (/\.webp$/.test(n)) return "image/webp";
+    if (/\.webm$/.test(n)) return "audio/webm";
+    if (/\.m4a$/.test(n) || /\.mp4$/.test(n)) return "audio/mp4";
+    if (/\.ogg$/.test(n)) return "audio/ogg";
+    if (/\.wav$/.test(n)) return "audio/wav";
     return "image/jpeg";
   }
 
