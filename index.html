@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=30">
-<link rel="icon" href="icon.svg?v=30" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=30" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=30">
+<link rel="manifest" href="manifest.webmanifest?v=31">
+<link rel="icon" href="icon.svg?v=31" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=31" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=31">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=30"></script>
-<script src="track_google_sync.js?v=30"></script>
-<script src="qrcode.js?v=30"></script>
+<script src="google_config.js?v=31"></script>
+<script src="track_google_sync.js?v=31"></script>
+<script src="qrcode.js?v=31"></script>
 <style>
   :root {
     --bg: #121214;
@@ -161,6 +161,7 @@
     border: 1px solid var(--line); background: #182028; color: #7ec8f0;
     display: inline-flex; align-items: center; justify-content: center;
   }
+  .project-actions { display: inline-flex; gap: 8px; align-items: center; }
   .settings-btn.on { background: #1d3a4c; border-color: #28a0e6; }
   .settings-btn svg { display: block; }
   .settings-pop {
@@ -343,7 +344,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 30;
+  const PAGE_BUILD = 31;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1164,7 +1165,9 @@
     if (state.eqId) return renderEqDetail();
     const ov = overall();
     let html = '<section class="card"><div class="eq-head"><strong>VIVO R02</strong><span>' + ov.pct + '%</span>' +
-      (canEditStructure() ? settingsBtnHtml("list") : "") + "</div>" +
+      '<span class="project-actions">' + (canEditStructure() ? settingsBtnHtml("list") : "") +
+      '<button type="button" class="settings-btn" data-show-qr title="產生設備 QR CODE" aria-label="產生設備 QR CODE">' +
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM21 12v3M12 3v3M12 9v3H3M12 15v6"/></svg></button></span></div>' +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
@@ -1192,8 +1195,7 @@
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
-    app.innerHTML = html + installCardHtml() +
-      '<button type="button" class="btn-save" data-show-qr>產生設備 QR CODE</button>' + settingsPopupHtml() + qrPopupHtml();
+    app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml();
     paintQrCodes();
   }
 
