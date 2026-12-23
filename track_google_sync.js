@@ -175,14 +175,14 @@
   }
 
   function driveSearch(query) {
-    const url = "https://www.googleapis.com/drive/v3/files?pageSize=20&fields=files(id,name,mimeType,parents)&q=" + encodeURIComponent(query);
+    const url = "https://www.googleapis.com/drive/v3/files?pageSize=100&corpora=allDrives&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name,mimeType,parents,createdTime,modifiedTime)&q=" + encodeURIComponent(query);
     return apiFetch(url).then(function (res) { return readJson(res, "搜尋雲端檔案"); }).then(function (data) {
       return data.files || [];
     });
   }
 
   function createDriveFile(meta) {
-    return apiFetch("https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType", {
+    return apiFetch("https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name,mimeType", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(meta)
@@ -200,7 +200,12 @@
   function findChild(parentId, name, mimeType) {
     let query = "name = '" + q(name) + "' and '" + q(parentId) + "' in parents and trashed = false";
     if (mimeType) query += " and mimeType = '" + q(mimeType) + "'";
-    return driveSearch(query).then(function (files) { return files[0] || null; });
+    return driveSearch(query).then(function (files) {
+      const list = (files || []).slice().sort(function (a, b) {
+        return String(a.createdTime || "").localeCompare(String(b.createdTime || ""));
+      });
+      return list[0] || null;
+    });
   }
 
   function ensureFolder(parentId, name) {
@@ -288,11 +293,15 @@
     });
   }
 
-  function readValues(spreadsheetId, range) {
+  function quoteSheet(name) {
+    return "'" + String(name || "").replace(/'/g, "''") + "'";
+  }
+
+  function readValues(spreadsheetId, range, strict) {
     const url = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheetId) +
       "/values/" + encodeURIComponent(range);
     return apiFetch(url).then(function (res) {
-      if (res.status === 400 || res.status === 404) return [];
+      if (!strict && (res.status === 400 || res.status === 404)) return [];
       return readJson(res, "讀取試算表");
     }).then(function (data) { return (data && data.values) || []; });
   }
@@ -417,7 +426,7 @@
 
   function loadProject(project) {
     return ensureProjectSheet(project).then(function (id) {
-      return readValues(id, (cfg.sheetMeta || "_meta") + "!A:B");
+      return readValues(id, quoteSheet(cfg.sheetMeta || "_meta") + "!A:B");
     }).then(metaToPayload);
   }
 
@@ -468,7 +477,7 @@
         body.set(head, 0);
         body.set(new Uint8Array(buf), head.length);
         body.set(end, head.length + buf.byteLength);
-        return apiFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink", {
+        return apiFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink", {
           method: "POST",
           headers: { "Content-Type": "multipart/related; boundary=" + boundary },
           body: body
@@ -484,75 +493,185 @@
   }
 
   function downloadPhotoBlob(fileId) {
-    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media").then(function (res) {
+    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media&supportsAllDrives=true").then(function (res) {
       if (!res.ok) return res.text().then(function (t) { throw new Error("下載照片失敗 " + res.status + " " + t); });
       return res.blob();
     });
   }
 
-  function loadLineProgressIssues() {
+  function downloadJsonFile(fileId) {
+    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media&supportsAllDrives=true").then(function (res) {
+      if (!res.ok) return res.text().then(function (t) { throw new Error("讀取雲端 JSON 失敗 " + res.status + " " + t); });
+      return res.json();
+    });
+  }
+
+  function readLineIndexProject() {
+    const root = sharedRootId();
+    return findChild(root, "架線進度_專案索引", "application/vnd.google-apps.spreadsheet").then(function (index) {
+      if (!index) return null;
+      return readValues(index.id, quoteSheet("projects") + "!A:I", true).then(function (rows) {
+        let hit = null;
+        (rows || []).slice(1).forEach(function (r) {
+          const id = String((r && r[1]) || "").trim();
+          const name = String((r && r[2]) || "").trim();
+          if (id === "vivo-r02" || name === "VIVO R02") {
+            hit = {
+              spreadsheetId: String((r && r[4]) || "").trim(),
+              folderId: String((r && r[5]) || "").trim()
+            };
+          }
+        });
+        return hit;
+      });
+    }).catch(function () { return null; });
+  }
+
+  function resolveLineProgressSource() {
     const root = sharedRootId();
     if (!root) return Promise.reject(new Error("尚未設定共用雲端資料夾"));
-    return findChild(root, "VIVO R02", "application/vnd.google-apps.folder").then(function (folder) {
-      if (!folder) throw new Error("找不到專案管家的 VIVO R02 資料夾");
-      return findChild(folder.id, "VIVO R02_架線進度", "application/vnd.google-apps.spreadsheet");
-    }).then(function (sheet) {
-      if (!sheet) throw new Error("找不到 VIVO R02_架線進度");
-      return readValues(sheet.id, "_meta!A:B");
-    }).then(function (rows) {
-      const payload = metaToPayload(rows) || {};
-      return Array.isArray(payload.issueRecords) ? payload.issueRecords : [];
+    return readLineIndexProject().then(function (indexed) {
+      if (indexed && indexed.spreadsheetId) return indexed;
+      return findChild(root, "VIVO R02", "application/vnd.google-apps.folder").then(function (folder) {
+        if (!folder) throw new Error("找不到專案管家的 VIVO R02 資料夾");
+        return findChild(folder.id, "VIVO R02_架線進度", "application/vnd.google-apps.spreadsheet").then(function (sheet) {
+          if (!sheet) throw new Error("找不到 VIVO R02_架線進度");
+          return { spreadsheetId: sheet.id, folderId: folder.id };
+        });
+      });
+    });
+  }
+
+  function issuesFromPayload(payload) {
+    if (!payload || typeof payload !== "object") return null;
+    return Array.isArray(payload.issueRecords) ? payload.issueRecords : [];
+  }
+
+  function loadLineProgressIssues() {
+    return resolveLineProgressSource().then(function (src) {
+      return readValues(src.spreadsheetId, quoteSheet("_meta") + "!A:B", true).then(function (rows) {
+        const parsed = issuesFromPayload(metaToPayload(rows));
+        if (parsed) return parsed;
+        if (!src.folderId) throw new Error("專案管家試算表沒有可讀的問題記錄");
+        return findChild(src.folderId, "line_data.json").then(function (file) {
+          if (!file) throw new Error("專案管家試算表沒有可讀的問題記錄");
+          return downloadJsonFile(file.id).then(function (payload) {
+            const fromJson = issuesFromPayload(payload);
+            if (!fromJson) throw new Error("專案管家備份檔沒有問題記錄");
+            return fromJson;
+          });
+        });
+      });
     });
   }
 
   function copyDrivePhoto(fileId, folderId, name) {
-    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/copy?fields=id,name,webViewLink", {
+    return apiFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/copy?supportsAllDrives=true&fields=id,name,webViewLink", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: name, parents: [folderId] })
     }).then(function (res) { return readJson(res, "複製照片"); });
   }
 
-  function importLineIssues(project, existingIds) {
-    const have = {};
-    (existingIds || []).forEach(function (id) { if (id) have[id] = true; });
+  function uploadBlobToFolder(folderId, blob, name) {
+    const mime = (blob && blob.type) || "image/jpeg";
+    const meta = { name: name, mimeType: mime, parents: [folderId] };
+    const boundary = "----track" + String(Date.now()) + Math.random().toString(16).slice(2);
+    return blob.arrayBuffer().then(function (buf) {
+      const metaPart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n";
+      const binHead = "--" + boundary + "\r\nContent-Type: " + mime + "\r\n\r\n";
+      const tail = "\r\n--" + boundary + "--";
+      const head = new TextEncoder().encode(metaPart + binHead);
+      const end = new TextEncoder().encode(tail);
+      const body = new Uint8Array(head.length + buf.byteLength + end.length);
+      body.set(head, 0);
+      body.set(new Uint8Array(buf), head.length);
+      body.set(end, head.length + buf.byteLength);
+      return apiFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+        body: body
+      }).then(function (res) { return readJson(res, "上傳照片"); });
+    });
+  }
+
+  function photoAlreadyCopied(existingPhotos, sourceId) {
+    return (existingPhotos || []).some(function (p) {
+      return p && p.sourceId === sourceId && p.id && p.id !== sourceId;
+    });
+  }
+
+  function copyIssuePhoto(photo, folderId, name, existingPhotos) {
+    if (!photo || !photo.id) return Promise.resolve(null);
+    const kept = (existingPhotos || []).find(function (p) {
+      return p && p.sourceId === photo.id && p.id && p.id !== photo.id;
+    });
+    if (kept) return Promise.resolve(kept);
+    return copyDrivePhoto(photo.id, folderId, name).then(function (file) {
+      return {
+        id: file.id,
+        name: file.name || name,
+        webViewLink: file.webViewLink || ("https://drive.google.com/file/d/" + file.id + "/view"),
+        sourceId: photo.id
+      };
+    }).catch(function () {
+      return downloadPhotoBlob(photo.id).then(function (blob) {
+        return uploadBlobToFolder(folderId, blob, name).then(function (file) {
+          return {
+            id: file.id,
+            name: file.name || name,
+            webViewLink: file.webViewLink || ("https://drive.google.com/file/d/" + file.id + "/view"),
+            sourceId: photo.id
+          };
+        });
+      });
+    }).catch(function () {
+      return {
+        id: photo.id,
+        name: photo.name || name,
+        webViewLink: photo.webViewLink || ("https://drive.google.com/file/d/" + photo.id + "/view"),
+        sourceId: photo.id
+      };
+    });
+  }
+
+  function importLineIssues(project, existingRecords) {
+    const existing = Array.isArray(existingRecords) ? existingRecords : [];
+    const byId = {};
+    existing.forEach(function (r) { if (r && r.id) byId[r.id] = r; });
     return loadLineProgressIssues().then(function (records) {
-      const fresh = records.filter(function (r) { return r && r.id && !have["lp-" + r.id]; });
       return ensurePhotosFolder(project).then(function (folderId) {
-        return fresh.reduce(function (chain, rec) {
+        return records.reduce(function (chain, rec, recIndex) {
           return chain.then(function (out) {
+            if (!rec) return out;
+            const sourceId = String(rec.id || ("row-" + recIndex + "-" + String(rec.at || "")));
+            const destId = "lp-" + sourceId;
+            const prev = byId[destId];
             const photos = Array.isArray(rec.photos) ? rec.photos : [];
+            const already = prev && photos.every(function (photo) {
+              return !photo || !photo.id || photoAlreadyCopied(prev.photos, photo.id);
+            }) && (!photos.length || ((prev.photos || []).length >= photos.filter(function (p) { return p && p.id; }).length));
+            if (already) {
+              out.push(prev);
+              return out;
+            }
             return photos.reduce(function (photoChain, photo, index) {
               return photoChain.then(function (copied) {
-                if (!photo || !photo.id) return copied;
-                const name = "line_" + String(rec.id).replace(/[^\w.-]+/g, "_").slice(0, 40) + "_" + (index + 1) + ".jpg";
-                return copyDrivePhoto(photo.id, folderId, name).then(function (file) {
-                  copied.push({
-                    id: file.id,
-                    name: file.name || name,
-                    webViewLink: file.webViewLink || ("https://drive.google.com/file/d/" + file.id + "/view"),
-                    sourceId: photo.id
-                  });
-                  return copied;
-                }).catch(function () {
-                  copied.push({
-                    id: photo.id,
-                    name: photo.name || name,
-                    webViewLink: photo.webViewLink || ("https://drive.google.com/file/d/" + photo.id + "/view"),
-                    sourceId: photo.id
-                  });
+                const name = "line_" + sourceId.replace(/[^\w.-]+/g, "_").slice(0, 40) + "_" + (index + 1) + ".jpg";
+                return copyIssuePhoto(photo, folderId, name, prev && prev.photos).then(function (file) {
+                  if (file) copied.push(file);
                   return copied;
                 });
               });
             }, Promise.resolve([])).then(function (copiedPhotos) {
               out.push({
-                id: rec.id,
+                id: sourceId,
                 at: rec.at || "",
                 eqKey: rec.eqKey || "",
                 eqLabel: rec.eqLabel || "",
                 text: rec.text || "",
                 photos: copiedPhotos,
-                by: rec.by || ""
+                by: rec.by || (prev && prev.by) || ""
               });
               return out;
             });

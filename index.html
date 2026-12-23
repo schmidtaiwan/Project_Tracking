@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=12">
-<link rel="icon" href="icon.svg?v=12" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=12" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=12">
+<link rel="manifest" href="manifest.webmanifest?v=13">
+<link rel="icon" href="icon.svg?v=13" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=13" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=13">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=12"></script>
-<script src="track_google_sync.js?v=12"></script>
-<script src="qrcode.js?v=12"></script>
+<script src="google_config.js?v=13"></script>
+<script src="track_google_sync.js?v=13"></script>
+<script src="qrcode.js?v=13"></script>
 <style>
   :root {
     --bg: #121214;
@@ -272,7 +272,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 12;
+  const PAGE_BUILD = 13;
   const PAGE_DATE = "2026-12-23";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1018,27 +1018,40 @@
   function syncLineIssues() {
     if (!window.TrackCloud || !TrackCloud.importLineIssues || !state.data) return Promise.resolve(0);
     renderLoading("正在同步專案管家的問題記錄與照片…");
-    const ids = (state.data.issueRecords || []).map(function (r) { return r.id; });
-    return TrackCloud.importLineIssues(state.project, ids).then(function (incoming) {
-      const added = [];
+    return TrackCloud.importLineIssues(state.project, state.data.issueRecords || []).then(function (incoming) {
+      let added = 0;
+      let updated = 0;
+      const list = state.data.issueRecords || [];
       (incoming || []).forEach(function (rec) {
-        const id = "lp-" + rec.id;
-        if ((state.data.issueRecords || []).some(function (r) { return r.id === id; })) return;
+        if (!rec) return;
+        const rawId = String(rec.id || "");
+        const id = rawId.indexOf("lp-") === 0 ? rawId : ("lp-" + rawId);
         const eq = mapLineEquipment(rec.eqLabel);
-        added.push({
+        const next = {
           id: id,
           at: rec.at || "",
-          eqKey: eq ? eq.id : "",
+          eqKey: (rec.eqKey && eqById(rec.eqKey)) ? rec.eqKey : (eq ? eq.id : ""),
           eqLabel: eq ? eqLabel(eq) : (rec.eqLabel || "不指定設備"),
           text: rec.text || "",
           photos: rec.photos || [],
           by: rec.by || "專案管家",
           source: "line-progress"
-        });
+        };
+        const idx = list.findIndex(function (r) { return r && r.id === id; });
+        if (idx < 0) {
+          list.push(next);
+          added += 1;
+          return;
+        }
+        if (JSON.stringify(list[idx].photos || []) !== JSON.stringify(next.photos || [])) {
+          list[idx].photos = next.photos;
+          updated += 1;
+        }
       });
-      if (!added.length) return 0;
-      state.data.issueRecords = (state.data.issueRecords || []).concat(added);
-      return persist("已從專案管家同步 " + added.length + " 筆問題記錄").then(function () { return added.length; });
+      state.data.issueRecords = list;
+      const total = (incoming || []).length;
+      if (!added && !updated) return total;
+      return persist("已從專案管家複製 " + total + " 筆問題記錄與照片").then(function () { return total; });
     });
   }
 
@@ -1293,7 +1306,7 @@
     if (t.hasAttribute("data-speech")) { toggleSpeech(); return; }
     if (t.hasAttribute("data-sync-line")) {
       syncLineIssues().then(function (n) {
-        if (!n) toast("專案管家沒有新的問題記錄");
+        if (!n) toast("專案管家目前沒有問題記錄");
         render();
       }).catch(function (e) {
         toast("專案管家同步失敗：" + (e.message || e));
