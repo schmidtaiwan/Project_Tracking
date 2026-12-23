@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=39">
-<link rel="icon" href="icon.svg?v=39" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=39" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=39">
+<link rel="manifest" href="manifest.webmanifest?v=40">
+<link rel="icon" href="icon.svg?v=40" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=40" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=40">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=39"></script>
-<script src="track_google_sync.js?v=39"></script>
-<script src="qrcode.js?v=39"></script>
+<script src="google_config.js?v=40"></script>
+<script src="track_google_sync.js?v=40"></script>
+<script src="qrcode.js?v=40"></script>
 <style>
   :root {
     --bg: #121214;
@@ -154,6 +154,7 @@
   .btn-photo { background: #182028; border-color: #2a4a5a; color: #7ec8f0; }
   .btn-photo.is-listening { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
   .photo-input { display: none !important; }
+  .issue-count { font-size: 70%; white-space: nowrap; }
   .resolution-status { display: flex; align-items: center; gap: 8px; padding: 12px 0; }
   .resolution-status input { width: 20px; height: 20px; }
   .issue-card { border-top: 1px solid var(--line); padding: 12px 0; }
@@ -398,7 +399,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 39;
+  const PAGE_BUILD = 40;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1287,7 +1288,7 @@
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" style="width:' + ov.pct + '%"></div></div>' +
       '<div class="stat-row"><div class="stat"><b>' + ov.n + "/" + ov.total + '</b><span class="muted">事項完成</span></div>' +
       '<div class="stat"><b>' + ((state.data.equipment || []).length) + '</b><span class="muted">設備</span></div>' +
-      '<div class="stat"><b>' + ((state.data.issueRecords || []).length) + '</b><span class="muted">問題</span></div></div>' +
+      '<div class="stat"><b>問題 ' + issueCountHtml(state.data.issueRecords) + '</b><span class="muted">已處理／未處理</span></div></div>' +
       '<p class="muted" style="margin:10px 0 0">每台設備追蹤自己的工作項目。</p>' +
       (state.lineSyncNote ? '<p class="muted" style="margin:8px 0 0">' + esc(state.lineSyncNote) + "</p>" : "") +
       "</section>";
@@ -1304,7 +1305,7 @@
       }
       const p = progressOf(eq);
       const issueList = issuesForEq(eq);
-      const issueN = issueList.filter(function (r) { return r.resolved === true; }).length + "/" + issueList.length;
+      const issueN = issueCountHtml(issueList);
       html += '<button type="button" class="card eq-card" data-eq="' + esc(eq.id) + '"><div class="eq-head"><span class="eq-label"><span class="eq-name">' +
         esc(eq.name) + '</span><span class="eq-pct">' + eqPct(eq) + '%</span>' + equipmentIconHtml(eq) + '</span><span class="muted">數量 ' + esc(eq.qty) + "　" + p.n + "/" + p.total + "　問題 " + issueN + "</span></div><div class=\"pills\">" +
         tasksOf(eq).map(function (t) {
@@ -1342,7 +1343,7 @@
       (canEditStructure() ? settingsBtnHtml("eq") : "") +
       (isScanLocked() ? "" : qrIconHtml(eq.id)) + "</div>" +
       '<div class="progress-wrap" style="margin-top:10px"><div class="progress-bar" data-detail-bar style="width:' + eqPct(eq) + '%"></div></div>' +
-      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issues.filter(function (r) { return r.resolved === true; }).length + "/" + issues.length + "（已解決／全部）</p>";
+      '<p class="muted">' + esc(eq.seg) + "　數量 " + esc(eq.qty) + "　事項 " + p.n + "/" + p.total + "　問題 " + issueCountHtml(issues) + "</p>";
     if (unitCount) html += '<p class="muted">以下設定套用全部 ' + unitCount + ' 台；單台進度請往下展開。</p>';
     if (!isProgressViewOnly()) {
       html += '<div class="pct-edit"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-eq-pct value="' +
@@ -1369,7 +1370,7 @@
       });
       html += '</section>';
     }
-    html += '<section class="card"><strong>這台設備的問題' + (issues.length ? "（" + issues.length + "）" : "") + "</strong>" +
+    html += '<section class="card"><strong>這台設備的問題 ' + issueCountHtml(issues) + "</strong>" +
       (issues.map(issueHtml).join("") || '<p class="muted">尚無問題記錄。</p>') +
       '<button type="button" class="btn-save" data-goto-issue="' + esc(eq.id) + '">新增問題記錄</button></section>';
     app.innerHTML = html + settingsPopupHtml() + qrPopupHtml() + issueEditorHtml();
@@ -1423,6 +1424,12 @@
     app.innerHTML = html;
     hydrateThumbs();
     hydrateAudio();
+  }
+
+  function issueCountHtml(records) {
+    const list = records || [];
+    const handled = list.filter(function (r) { return r.resolved === true; }).length;
+    return '<span class="issue-count" title="已處理／未處理" aria-label="已處理 ' + handled + ' 個，未處理 ' + (list.length - handled) + ' 個">(' + handled + '/' + (list.length - handled) + ')</span>';
   }
 
   function issueHtml(rec) {
@@ -1528,7 +1535,7 @@
       '<span class="muted">' + esc(fileNote) + "</span></div>" +
       '<p class="muted">送出當下自動記錄台灣時間。</p>' +
       '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
-      '<section class="card"><strong>歷史問題（全部 ' + history.length + ' 筆）</strong>' +
+      '<section class="card"><strong>歷史問題 ' + issueCountHtml(history) + '（全部 ' + history.length + ' 筆）</strong>' +
       (state.lineSyncNote ? '<p class="muted">' + esc(state.lineSyncNote) + '</p>' : '') +
       (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>' + issueEditorHtml();
     hydrateThumbs();
