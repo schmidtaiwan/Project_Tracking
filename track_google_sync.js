@@ -413,7 +413,7 @@
     const rows = [["時間", "設備", "問題", "照片", "帳號", "狀態", "處理結果", "處理更新時間", "處理帳號"]];
     ((payload && payload.issueRecords) || []).forEach(function (r) {
       const photos = (r.photos || []).map(function (p) { return p.webViewLink || p.id || ""; }).join("\n");
-      rows.push([formatSheetTime(r.at), r.eqLabel || "", r.text || "", photos, r.by || "", r.resolved === true ? "已解決" : "未解決", r.handlingResult || "", formatSheetTime(r.resolutionAt), r.resolutionBy || ""]);
+      rows.push([formatSheetTime(r.at), r.scope === "project" || r.category === "未分類" || !((payload && payload.equipment) || []).some(function (eq) { return eq.id === r.eqKey; }) ? "未分類" : (r.eqLabel || "未分類"), r.text || "", photos, r.by || "", r.resolved === true ? "已解決" : "未解決", r.handlingResult || "", formatSheetTime(r.resolutionAt), r.resolutionBy || ""]);
     });
     return rows;
   }

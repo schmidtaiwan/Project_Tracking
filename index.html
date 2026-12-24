@@ -7,15 +7,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=48">
-<link rel="icon" href="icon.svg?v=48" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=48" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=48">
+<link rel="manifest" href="manifest.webmanifest?v=49">
+<link rel="icon" href="icon.svg?v=49" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=49" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=49">
 <title>專案追蹤</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=48"></script>
-<script src="track_google_sync.js?v=48"></script>
-<script src="qrcode.js?v=48"></script>
+<script src="google_config.js?v=49"></script>
+<script src="track_google_sync.js?v=49"></script>
+<script src="qrcode.js?v=49"></script>
 <style>
   :root {
     --bg: #121214;
@@ -407,7 +407,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 48;
+  const PAGE_BUILD = 49;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -1287,8 +1287,8 @@
 
   function reportRecords(list, kind) {
     return (list || []).map(function (r) {
-      const row = { id: r.id || '', at: r.at || '', equipmentId: r.eqKey || '', equipment: r.eqLabel || '不指定設備', text: r.text || '', by: r.by || '', photos: reportAttachments(r.photos), audios: reportAttachments(r.audios), uploading: !!r.uploading, uploadError: r.uploadError || '' };
-      if (kind === 'issue') Object.assign(row, { resolved: r.resolved === true, handlingResult: r.handlingResult || '', resolutionAt: r.resolutionAt || '', resolutionBy: r.resolutionBy || '' });
+      const row = { id: r.id || '', at: r.at || '', equipmentId: kind === 'issue' ? issueEquipmentId(r) : (r.eqKey || ''), equipment: kind === 'issue' ? issueScopeLabel(r) : (r.eqLabel || '未分類'), text: r.text || '', by: r.by || '', photos: reportAttachments(r.photos), audios: reportAttachments(r.audios), uploading: !!r.uploading, uploadError: r.uploadError || '' };
+      if (kind === 'issue') Object.assign(row, { scope: issueEquipmentId(r) ? 'equipment' : 'project', resolved: r.resolved === true, handlingResult: r.handlingResult || '', resolutionAt: r.resolutionAt || '', resolutionBy: r.resolutionBy || '' });
       else Object.assign(row, { taskKey: r.taskKey || '', taskName: r.taskName || '' });
       return row;
     }).sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
@@ -1319,7 +1319,7 @@
     });
     const issues = reportRecords(data.issueRecords, 'issue');
     const handled = issues.filter(function (r) { return r.resolved; }).length;
-    return { schema: 'project-tracking-report-v1', exportedAt: new Date().toISOString(), timezone: 'Asia/Taipei', build: PAGE_BUILD, project: { id: state.project.id, name: state.project.name }, cloudSavedAt: data.savedAt || '', synchronizationInProgress: state.saving, overallPercent: overall().pct, issueSummary: { handled: handled, unhandled: issues.length - handled, total: issues.length }, segments: segments, issueRecords: issues, progressRecords: reportRecords(data.progressRecords, 'progress') };
+    return { schema: 'project-tracking-report-v1', exportedAt: new Date().toISOString(), timezone: 'Asia/Taipei', build: PAGE_BUILD, project: { id: state.project.id, name: state.project.name }, cloudSavedAt: data.savedAt || '', synchronizationInProgress: state.saving, overallPercent: overall().pct, issueSummary: { handled: handled, unhandled: issues.length - handled, total: issues.length, unclassified: issues.filter(function (r) { return r.scope === 'project'; }).length }, segments: segments, issueRecords: issues, progressRecords: reportRecords(data.progressRecords, 'progress') };
   }
 
   function reportRecordHtml(r, kind) {
@@ -1428,7 +1428,7 @@
       '<div class="stat"><b>問題 ' + issueCountHtml(state.data.issueRecords) + '</b><span class="muted">已處理／未處理</span></div></div>' +
       '' +
       "</section>";
-    html = roleNoteHtml() + html;
+    html = roleNoteHtml() + html + projectIssuesHtml();
     let lastSeg = "";
     (state.data.equipment || []).forEach(function (eq) {
       if (eq.seg !== lastSeg) {
@@ -1449,7 +1449,9 @@
         }).join("") + "</div></button>";
     });
     if (lastSeg) html += "</section>";
-    app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml() + progressListHtml();
+    app.innerHTML = html + installCardHtml() + settingsPopupHtml() + qrPopupHtml() + progressListHtml() + issueEditorHtml();
+    hydrateThumbs();
+    hydrateAudio();
     paintQrCodes();
   }
 
@@ -1580,7 +1582,7 @@
       }).join("");
     }
     return '<article class="issue-card"><div class="when">' + esc(formatTaiwanDateTime(rec.at) || "") + '</div><div class="eq">' +
-      esc(rec.eqLabel || "不指定設備") + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
+      esc(issueScopeLabel(rec)) + '</div><div class="text">' + esc(rec.text || "") + "</div>" +
       (thumbs ? '<div class="thumbs">' + thumbs + "</div>" : "") +
       audioHtml(rec) +
       (rec.uploading ? '<p class="muted">正在上傳照片或錄音…</p>' : "") +
@@ -1602,7 +1604,7 @@
     if (!rec) return '';
     return '<div class="settings-pop" data-issue-editor-close><section class="settings-pop-card" role="dialog" aria-modal="true" aria-labelledby="issueResultTitle">' +
       '<div class="eq-head"><strong id="issueResultTitle">問題處理結果</strong></div>' +
-      '<p class="muted">' + esc(rec.eqLabel || '不指定設備') + '</p><div class="text">' + esc(rec.text || '') + '</div>' +
+      '<p class="muted">' + esc(issueScopeLabel(rec)) + '</p><div class="text">' + esc(rec.text || '') + '</div>' +
       '<label for="issueResultText">處理結果</label><textarea id="issueResultText" data-issue-result placeholder="填寫原因、處理方式及結果">' + esc(state.issueResultDraft) + '</textarea>' +
       '<label class="resolution-status"><input type="checkbox" data-issue-resolved' + (state.issueResolvedDraft ? ' checked' : '') + '> 已解決</label>' +
       '<button type="button" class="btn-save" data-issue-result-save>更新處理結果</button></section></div>';
@@ -1658,7 +1660,7 @@
     app.innerHTML = roleNoteHtml() + '<form class="card issue-form" data-issue-form>' +
       "<h2 style=\"margin:0 0 8px\">新增問題記錄</h2>" +
       '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq' + (isScanLocked() ? " disabled" : "") + ">" +
-      (isScanLocked() ? "" : '<option value="">不指定設備</option>') + opts + "</select>" +
+      (isScanLocked() ? "" : '<option value="">未分類</option>') + opts + "</select>" +
       '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
       '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
       (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "") + "</span></div>" +
@@ -1685,14 +1687,30 @@
     return renderProgress();
   }
 
+  function issueEquipmentId(rec) {
+    if (!rec || rec.scope === 'project' || rec.category === '未分類') return '';
+    if (rec.eqKey) return eqById(rec.eqKey) ? rec.eqKey : '';
+    return '';
+  }
+
+  function issueScopeLabel(rec) {
+    const eq = eqById(issueEquipmentId(rec));
+    return eq ? (rec.eqLabel || eqLabel(eq)) : '未分類';
+  }
+
+  function projectIssues() {
+    return ((state.data && state.data.issueRecords) || []).filter(function (r) { return r && !issueEquipmentId(r); });
+  }
+
   function issuesForEq(eq) {
     if (!eq) return [];
-    const name = String(eq.name || "");
-    return (state.data.issueRecords || []).filter(function (r) {
-      if (!r) return false;
-      if (r.eqKey) return r.eqKey === eq.id;
-      return !!(name && String(r.eqLabel || "").indexOf(name) >= 0);
-    });
+    return (state.data.issueRecords || []).filter(function (r) { return issueEquipmentId(r) === eq.id; });
+  }
+
+  function projectIssuesHtml() {
+    const records = projectIssues().slice().sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+    return '<section class="card"><details><summary><strong>未分類問題 ' + issueCountHtml(records) + '</strong></summary>' +
+      (records.map(issueHtml).join('') || '<p class="muted">尚無未分類問題。</p>') + '</details></section>';
   }
 
   function audioHtml(rec) {
@@ -1917,7 +1935,8 @@
       id: "iss-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8),
       at: taiwanNow(),
       eqKey: eq ? eq.id : "",
-      eqLabel: eq ? eqLabel(eq) : "不指定設備",
+      eqLabel: eq ? eqLabel(eq) : "未分類",
+      scope: eq ? "equipment" : "project",
       text: text,
       photos: [],
       audios: [],
