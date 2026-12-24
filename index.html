@@ -7,16 +7,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=50">
-<link rel="icon" href="icon.svg?v=50" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=50" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=50">
+<link rel="manifest" href="manifest.webmanifest?v=51">
+<link rel="icon" href="icon.svg?v=51" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=51" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=51">
 <title>專案追蹤</title>
-<script src="theme.js?v=50"></script>
+<script src="theme.js?v=51"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=50"></script>
-<script src="track_google_sync.js?v=50"></script>
-<script src="qrcode.js?v=50"></script>
+<script src="google_config.js?v=51"></script>
+<script src="track_google_sync.js?v=51"></script>
+<script src="qrcode.js?v=51"></script>
 <style>
   :root {
     --bg: #121214;
@@ -185,6 +185,10 @@
   .issue-form textarea { min-height: 110px; resize: vertical; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .btn-photo { background: var(--accent-surface); border-color: var(--accent-border); color: var(--accent-ink); }
+  .record-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .record-actions .record-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 0; width: 100%; padding: 10px; }
+  .record-actions .record-submit { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
+  .record-actions svg { width: 22px; height: 22px; }
   .btn-photo.is-listening { background: var(--run); color: var(--seal-ink); border-color: var(--run); }
   .photo-input { display: none !important; }
   .issue-count { font-size: 70%; white-space: nowrap; }
@@ -440,7 +444,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 50;
+  const PAGE_BUILD = 51;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -669,7 +673,11 @@
       down: 'M12 5v14m-7-7 7 7 7-7',
       rename: 'm16 3 5 5-12 12-6 1 1-6L16 3Zm-2 2 5 5',
       delete: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
-      add: 'M12 5v14M5 12h14'
+      add: 'M12 5v14M5 12h14',
+      microphone: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8',
+      stop: 'M6 6h12v12H6z',
+      camera: 'M3 6h4l2-3h6l2 3h4v15H3V6Zm13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+      album: 'M3 3h18v18H3V3Zm0 14 6-6 5 5 3-3 4 4M15 7h2'
     };
     return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + paths[name] + '"></path></svg>';
   }
@@ -1556,7 +1564,6 @@
     const task = taskByKey(state.taskKey);
     if (!eq || !task) { state.taskKey = ""; return renderEqDetail(); }
     const on = !!(eq.done && eq.done[task.key]);
-    const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
     const today = todayKey();
     const all = progressRecordsFor(eq.id, task.key).slice().reverse();
     const todayList = all.filter(function (r) { return taiwanDateOf(r.at) === today; });
@@ -1574,17 +1581,7 @@
         "<h2 style=\"margin:0 0 8px\">今日進度記錄</h2>" +
         '<label for="progressText">進度說明</label><textarea id="progressText" data-progress-text placeholder="描述今日進度，或按錄音轉文字">' +
         esc(state.progressText) + "</textarea>" +
-        '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-        (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "") + "</span></div>" +
-        draftAudioHtml() +
-        "<label>照片</label><div class=\"row\">" +
-        '<button type="button" class="btn-photo" data-camera>拍照</button>' +
-        '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
-        '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
-        '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
-        '<span class="muted">' + esc(fileNote) + "</span></div>" +
-        '' +
-        '<button type="button" class="btn-save" data-progress-save>新增進度記錄</button></form>';
+        recordActionsHtml('progress') + '</form>';
     }
     html += '<section class="card"><strong>今日記錄</strong>' +
       (todayList.map(progressHtml).join("") || '<p class="muted">今天還沒有進度記錄。</p>') + "</section>";
@@ -1685,7 +1682,6 @@
     }).map(function (eq) {
       return '<option value="' + esc(eq.id) + '"' + (eq.id === state.issueEq ? " selected" : "") + ">" + esc(eqLabel(eq)) + "</option>";
     }).join("");
-    const fileNote = state.draftFiles.length ? ("已選 " + state.draftFiles.length + " 張，送出後上傳") : "可拍照或從相簿選";
     const history = (state.data.issueRecords || []).filter(function (r) {
       return !isScanLocked() || r.eqKey === state.scanEq;
     }).slice().sort(function (a, b) {
@@ -1696,17 +1692,7 @@
       '<label for="issueEq">設備</label><select id="issueEq" data-issue-eq' + (isScanLocked() ? " disabled" : "") + ">" +
       (isScanLocked() ? "" : '<option value="">未分類</option>') + opts + "</select>" +
       '<label for="issueText">問題點</label><textarea id="issueText" data-issue-text placeholder="描述問題點，或按錄音轉文字">' + esc(state.issueText) + "</textarea>" +
-      '<div class="row"><button type="button" class="btn-photo' + (state.speech ? " is-listening" : "") + '" data-speech>' +
-      (state.speech || state.recorder ? "停止錄音" : "錄音轉文字") + '</button><span class="muted">' + (state.speech || state.recorder ? "正在錄音，停止後會留下原始音檔" : "") + "</span></div>" +
-      draftAudioHtml() +
-      "<label>照片</label><div class=\"row\">" +
-      '<button type="button" class="btn-photo" data-camera>拍照</button>' +
-      '<button type="button" class="btn-photo" data-album>從相簿選</button>' +
-      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
-      '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
-      '<span class="muted">' + esc(fileNote) + "</span></div>" +
-      '' +
-      '<button type="button" class="btn-save" data-issue-save>新增記錄</button></form>' +
+      recordActionsHtml('issue') + '</form>' +
       '<section class="card"><strong>歷史問題 ' + issueCountHtml(history) + '（全部 ' + history.length + ' 筆）</strong>' +
       (history.map(issueHtml).join('') || '<p class="muted">尚無問題記錄。</p>') + '</section>' + issueEditorHtml();
     hydrateThumbs();
@@ -1759,6 +1745,21 @@
       }).join("");
     }
     return html ? '<div class="audio-list">' + html + "</div>" : "";
+  }
+
+  function recordActionsHtml(kind) {
+    const recording = !!(state.speech || state.recorder);
+    const speechLabel = recording ? '停止錄音' : '錄音轉文字';
+    const addLabel = kind === 'progress' ? '新增進度記錄' : '新增問題記錄';
+    return '<div class="record-actions" role="group" aria-label="記錄操作">' +
+      '<button type="button" class="btn-photo record-action' + (recording ? ' is-listening' : '') + '" data-speech title="' + speechLabel + '" aria-label="' + speechLabel + '" aria-pressed="' + recording + '">' + actionIcon(recording ? 'stop' : 'microphone') + '</button>' +
+      '<button type="button" class="btn-photo record-action" data-camera title="拍照" aria-label="拍照">' + actionIcon('camera') + '</button>' +
+      '<button type="button" class="btn-photo record-action" data-album title="從相簿選" aria-label="從相簿選">' + actionIcon('album') + '</button>' +
+      '<button type="button" class="btn-photo record-action record-submit" data-' + kind + '-save title="' + addLabel + '" aria-label="' + addLabel + '">' + actionIcon('add') + '</button></div>' +
+      '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
+      '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
+      (recording ? '<p class="muted" role="status">正在錄音…</p>' : '') +
+      (state.draftFiles.length ? '<p class="muted">已選 ' + state.draftFiles.length + ' 張照片</p>' : '') + draftAudioHtml();
   }
 
   function draftAudioHtml() {
