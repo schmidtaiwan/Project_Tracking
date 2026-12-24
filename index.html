@@ -7,16 +7,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="專案追蹤">
 <meta name="theme-color" content="#121214">
-<link rel="manifest" href="manifest.webmanifest?v=51">
-<link rel="icon" href="icon.svg?v=51" type="image/svg+xml">
-<link rel="icon" href="icon-192.png?v=51" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png?v=51">
+<link rel="manifest" href="manifest.webmanifest?v=52">
+<link rel="icon" href="icon.svg?v=52" type="image/svg+xml">
+<link rel="icon" href="icon-192.png?v=52" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png?v=52">
 <title>專案追蹤</title>
-<script src="theme.js?v=51"></script>
+<script src="theme.js?v=52"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="google_config.js?v=51"></script>
-<script src="track_google_sync.js?v=51"></script>
-<script src="qrcode.js?v=51"></script>
+<script src="google_config.js?v=52"></script>
+<script src="track_google_sync.js?v=52"></script>
+<script src="qrcode.js?v=52"></script>
 <style>
   :root {
     --bg: #121214;
@@ -444,7 +444,7 @@
 <script>
 (function () {
   // 版次顯示：版次{流水號} (日期)。每次改網頁把 PAGE_BUILD +1，並把 ?v= 與 version.json 改成同一個數字。
-  const PAGE_BUILD = 51;
+  const PAGE_BUILD = 52;
   const PAGE_DATE = "2026-12-24";
   const ISSUE_ONLY_EMAIL = "deltatw1ae@gmail.com";
   const LIVE_APP_URL = "https://schmidtaiwan.github.io/Project_Tracking/";
@@ -496,6 +496,8 @@
     globalTaskName: "",
     eqTaskName: "",
     speech: null,
+    speechStatus: "",
+    speechStopping: false,
     recorder: null,
     recordChunks: [],
     recordStream: null,
@@ -1752,13 +1754,13 @@
     const speechLabel = recording ? '停止錄音' : '錄音轉文字';
     const addLabel = kind === 'progress' ? '新增進度記錄' : '新增問題記錄';
     return '<div class="record-actions" role="group" aria-label="記錄操作">' +
-      '<button type="button" class="btn-photo record-action' + (recording ? ' is-listening' : '') + '" data-speech title="' + speechLabel + '" aria-label="' + speechLabel + '" aria-pressed="' + recording + '">' + actionIcon(recording ? 'stop' : 'microphone') + '</button>' +
+      '<button type="button" class="btn-photo record-action' + (recording ? ' is-listening' : '') + '" data-speech title="' + speechLabel + '" aria-label="' + speechLabel + '" aria-pressed="' + recording + '"' + (state.speechStopping ? ' disabled' : '') + '>' + actionIcon(recording ? 'stop' : 'microphone') + '</button>' +
       '<button type="button" class="btn-photo record-action" data-camera title="拍照" aria-label="拍照">' + actionIcon('camera') + '</button>' +
       '<button type="button" class="btn-photo record-action" data-album title="從相簿選" aria-label="從相簿選">' + actionIcon('album') + '</button>' +
-      '<button type="button" class="btn-photo record-action record-submit" data-' + kind + '-save title="' + addLabel + '" aria-label="' + addLabel + '">' + actionIcon('add') + '</button></div>' +
+      '<button type="button" class="btn-photo record-action record-submit" data-' + kind + '-save title="' + addLabel + '" aria-label="' + addLabel + '"' + (recording ? ' disabled' : '') + '>' + actionIcon('add') + '</button></div>' +
       '<input type="file" class="photo-input" accept="image/*" capture="environment" data-camera-input>' +
       '<input type="file" class="photo-input" accept="image/*" multiple data-album-input>' +
-      (recording ? '<p class="muted" role="status">正在錄音…</p>' : '') +
+      (state.speechStatus ? '<p class="muted" role="status" data-speech-status>' + esc(state.speechStatus) + '</p>' : '') +
       (state.draftFiles.length ? '<p class="muted">已選 ' + state.draftFiles.length + ' 張照片</p>' : '') + draftAudioHtml();
   }
 
@@ -1958,6 +1960,7 @@
   }
 
   function addIssue() {
+    if (speechSession || state.recorder) { stopSpeech(); toast("請等候文字辨識完成後再新增"); return; }
     const textEl = document.querySelector("[data-issue-text]");
     const eqEl = document.querySelector("[data-issue-eq]");
     const text = ((textEl && textEl.value) || "").trim();
@@ -2011,6 +2014,7 @@
   }
 
   function addProgress() {
+    if (speechSession || state.recorder) { stopSpeech(); toast("請等候文字辨識完成後再新增"); return; }
     const textEl = document.querySelector("[data-progress-text]");
     const text = ((textEl && textEl.value) || "").trim();
     if (!text && !state.draftFiles.length && !state.draftAudios.length) {
@@ -2107,72 +2111,138 @@
     render();
   }
 
-  function stopSpeech() {
-    if (state.speech) {
-      try { state.speech.stop(); } catch (e) {}
-      state.speech = null;
-    }
-    if (state.recorder && state.recorder.state !== "inactive") {
+  let speechSession = null;
+
+  function speechErrorMessage(code) {
+    const errors = {
+      'not-allowed': '語音辨識權限被拒絕，請允許此網站使用麥克風及語音辨識',
+      'service-not-allowed': '此瀏覽器禁止語音辨識服務，請使用支援語音辨識的瀏覽器開啟本站',
+      'audio-capture': '語音辨識無法取得麥克風，請關閉其他錄音程式後重試',
+      'network': '語音辨識服務連線失敗，請確認網路後重試',
+      'no-speech': '未偵測到語音，請按麥克風後再說話',
+      'language-not-supported': '此瀏覽器不支援繁體中文語音辨識'
+    };
+    return errors[code] || ('語音辨識失敗：' + (code || '未知錯誤'));
+  }
+
+  function finishSpeechSession(session) {
+    if (speechSession !== session) return;
+    clearTimeout(session.stopTimer);
+    speechSession = null;
+    state.speech = null;
+    state.speechStopping = false;
+    if (!session.error) state.speechStatus = session.hasText ? '' : '未取得辨識文字，請重試；原始音檔不代表已完成轉文字';
+    if (state.recorder && state.recorder.state !== 'inactive') {
       try { state.recorder.stop(); } catch (e) { finishRecording(); }
+    } else finishRecording();
+  }
+
+  function stopSpeech() {
+    const session = speechSession;
+    if (session) {
+      if (state.speechStopping) return;
+      session.stopping = true;
+      state.speechStopping = true;
+      state.speechStatus = '正在完成文字辨識…';
+      // stop() can deliver final results; keep the recognizer and microphone alive until end.
+      session.stopTimer = setTimeout(function () {
+        if (speechSession !== session) return;
+        session.error = true;
+        state.speechStatus = '語音辨識回應逾時，已保留目前文字與錄音';
+        try { session.rec.abort(); } catch (e) {}
+        finishSpeechSession(session);
+      }, 8000);
+      try { session.rec.stop(); } catch (e) { finishSpeechSession(session); }
+      render();
       return;
     }
-    finishRecording();
+    if (state.recorder && state.recorder.state !== 'inactive') {
+      try { state.recorder.stop(); } catch (e) { finishRecording(); }
+    } else finishRecording();
   }
 
   function toggleSpeech() {
-    if (state.speech || state.recorder) {
-      stopSpeech();
-      return;
-    }
+    if (speechSession || state.recorder) { stopSpeech(); return; }
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) { toast("此瀏覽器不支援錄音轉文字，請用 Chrome"); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-      toast("此瀏覽器無法保存原始錄音");
-      return;
+    if (!Ctor) {
+      state.speechStatus = '此瀏覽器不支援語音辨識，請改用支援此功能的 Chrome 或 Safari';
+      toast(state.speechStatus); render(); return;
     }
     const target = speechTarget();
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      state.recordStream = stream;
-      state.recordChunks = [];
-      const mime = recorderMime();
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-      state.recorder = recorder;
-      recorder.ondataavailable = function (ev) {
-        if (ev.data && ev.data.size) state.recordChunks.push(ev.data);
-      };
-      recorder.onstop = function () { finishRecording(); };
-      recorder.start();
-      const rec = new Ctor();
-      state.speech = rec;
-      rec.lang = "zh-TW";
-      rec.continuous = true;
-      rec.interimResults = true;
-      const base = state[target.key] || "";
-      rec.onresult = function (ev) {
-        let said = "";
-        for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
-        state[target.key] = (base ? base + " " : "") + said;
-        const el = document.querySelector(target.selector);
-        if (el) el.value = state[target.key];
-      };
-      rec.onend = function () {
-        state.speech = null;
-        if (state.recorder && state.recorder.state !== "inactive") {
-          try { state.recorder.stop(); } catch (e) { finishRecording(); }
+    const input = document.querySelector(target.selector);
+    const base = input ? input.value : (state[target.key] || '');
+    state[target.key] = base;
+    const rec = new Ctor();
+    const session = { rec: rec, target: target, base: base, hasText: false, stopping: false, error: false, stopTimer: null };
+    speechSession = session;
+    state.speech = rec;
+    state.speechStopping = false;
+    state.speechStatus = '語音辨識啟動中…';
+    rec.lang = 'zh-TW';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = function (ev) {
+      if (speechSession !== session) return;
+      let said = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        const result = ev.results[i];
+        if (result && result[0]) said += result[0].transcript || '';
+      }
+      if (!said.trim()) return;
+      session.hasText = true;
+      state[target.key] = (base ? base + ' ' : '') + said;
+      const el = document.querySelector(target.selector);
+      if (el) el.value = state[target.key];
+      state.speechStatus = session.stopping ? '正在完成文字辨識…' : '正在轉文字…';
+      const status = document.querySelector('[data-speech-status]');
+      if (status) status.textContent = state.speechStatus;
+    };
+    rec.onstart = function () {
+      if (speechSession !== session || session.stopping) return;
+      state.speechStatus = '正在聆聽，請說話…';
+      render();
+      // Audio backup is optional: failure must not prevent recognition.
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return;
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        if (speechSession !== session || session.stopping) {
+          stream.getTracks().forEach(function (track) { track.stop(); }); return;
         }
-      };
-      rec.onerror = function () {
-        state.speech = null;
-        if (state.recorder && state.recorder.state !== "inactive") {
-          try { state.recorder.stop(); } catch (e) { finishRecording(); }
-        }
-      };
+        state.recordStream = stream;
+        state.recordChunks = [];
+        const mime = recorderMime();
+        const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        state.recorder = recorder;
+        recorder.ondataavailable = function (ev) { if (state.recorder === recorder && ev.data && ev.data.size) state.recordChunks.push(ev.data); };
+        recorder.onstop = function () { if (state.recorder === recorder) finishRecording(); };
+        recorder.onerror = function () {
+          if (state.recorder !== recorder) return;
+          state.recorder = null; state.recordChunks = []; stopMicStream();
+          toast('原始錄音無法保存，語音辨識繼續');
+        };
+        recorder.start();
+      }).catch(function () {
+        if (speechSession === session) { stopMicStream(); toast('無法保存原始錄音，語音辨識繼續'); }
+      });
+    };
+    rec.onerror = function (ev) {
+      if (speechSession !== session) return;
+      if (ev.error === 'aborted' && session.stopping) return;
+      session.error = true;
+      state.speechStatus = speechErrorMessage(ev.error);
+      toast(state.speechStatus);
+      finishSpeechSession(session);
+    };
+    rec.onend = function () { finishSpeechSession(session); };
+    try {
+      // Start directly inside the button click, before any asynchronous microphone request.
       rec.start();
       render();
-    }).catch(function () {
-      stopMicStream();
-      toast("無法使用麥克風，請允許錄音權限");
-    });
+    } catch (e) {
+      session.error = true;
+      state.speechStatus = '無法啟動語音辨識：' + (e.message || e);
+      toast(state.speechStatus);
+      finishSpeechSession(session);
+    }
   }
 
   function readNamedInput(selector, fallback) {
@@ -2341,6 +2411,9 @@
     }
     const t = ev.target.closest("button, [data-eq], [data-tab]");
     if (!t) return;
+    if ((speechSession || state.recorder) && (t.hasAttribute('data-tab') || t.hasAttribute('data-nav-back') || t.hasAttribute('data-eq') || t.hasAttribute('data-task') || t.hasAttribute('data-goto-issue') || t.id === 'btnAccount' || t.closest('#btnAccount'))) {
+      stopSpeech(); toast('請等候文字辨識完成後再切換畫面'); return;
+    }
     if (t.hasAttribute("data-report-export")) { exportProjectReport(t.getAttribute("data-report-export")); return; }
     if (t.hasAttribute('data-progress-list')) {
       if (isScanLocked()) return;
